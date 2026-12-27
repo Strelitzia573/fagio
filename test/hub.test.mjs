@@ -277,3 +277,9 @@ test('图片路径要整条对上才给；GPT 的步骤图不会把后台弄崩'
   const { Codex } = await import('../lib/engines/codex.mjs'), c = new Codex({ bin: 'x', config: () => ({}) }), got = []; c.threads.set('t', { emit: (x) => got.push(x) });
   c.on({ method: 'item/completed', params: { threadId: 't', item: { id: 'i', type: 'mcpToolCall', server: 's', tool: 'shot', arguments: {}, result: { content: [{ type: 'image', data: png.toString('base64'), mimeType: 'image/png' }] } } } }); assert.equal(got[0].row.meta.pics.length, 1);
 });
+
+test('在官方 Claude 里跑着：这边也亮灯，等批准时变黄，跑完灭掉；自己在跑时不重复算', async () => {
+  const id = fresh('claude'); await say(id, '一', 'claude'); await nap(); const n = hub.q.bind.get(id, 'claude').native, ev = [], on = (e) => { if (e.t === 'out') ev.push(e.out && e.out.wait); }, c = () => hub.list().find((x) => x.id === id).out; hub.on('ev', on);
+  const m = new Map([[n, { since: 5, wait: false }]]); hub.running = () => m; hub.watchOut(); hub.watchOut(); assert.equal(c().since, 5); assert.equal(hub.state(id).out.wait, false); m.set(n, { since: 6, wait: true }); hub.watchOut(); assert.equal(c().wait, true);
+  hub.L(id).busy = true; hub.watchOut(); assert.equal(c(), null); hub.L(id).busy = false; hub.watchOut(); m.clear(); hub.watchOut(); assert.equal(c(), null); assert.deepEqual(ev, [false, true, null, true, null]); hub.off('ev', on); delete hub.running;
+});
