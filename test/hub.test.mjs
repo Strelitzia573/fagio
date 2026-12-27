@@ -263,3 +263,17 @@ test('后台还有活：显示在忙；自己接着干时算新一轮，不丢�
   e({ t: 'done', status: 'failed', error: '断了' }); await nap(); assert.equal(c().busy, false); assert.deepEqual(rows(id).map((x) => x.text), ['去查一下', '好', '查完了', '断了']); assert.ok(!rows(id)[0].meta?.failed);
   await say(id, '再来', 'claude'); await nap(); hub.L(id).busy = false; const run = E.claude.emit; hub.L(id).run = null; run({ t: 'busy', self: true }); run({ t: 'done', status: 'completed' }); assert.equal(hub.L(id).busy, false);
 });
+
+test('Claude 后台有活时：换别家先排队，做完再发；权限改了马上算数', async () => {
+  const id = fresh('claude'), was = hub.holdMs; hub.holdMs = 20; await say(id, '去查一下', 'claude', { perm: 'full' }); await nap(); const e = E.claude.emit, set = [], ans = []; E.claude.setPerm = async (_, p) => set.push(p); E.claude.answer = (i, a) => { ans.push(a); return true; };
+  e({ t: 'bg', tasks: [{ id: 'a', text: '审代码' }] }); hub.L(id).run = null; await say(id, '你来说', 'codex'); assert.equal(hub.state(id).queue.length, 1); assert.match(hub.state(id).hold, /后台还有事/); assert.equal(E.codex.sent.length, 0);
+  await hub.setPerm(id, 'ask'); assert.deepEqual(set, ['ask']);
+  e({ t: 'bg', tasks: [] }); e({ t: 'busy', self: true }); e({ t: 'ask', id: 'q1', kind: 'approve', title: '写文件' }); assert.equal(ans.length, 0); assert.equal(hub.state(id).asks.length, 1); hub.answer(id, 'q1', { allow: false });
+  e({ t: 'item', row: { role: 'assistant', text: '查完了' } }); e({ t: 'done', status: 'completed' }); hub.L(id).bgAt = 0; await nap(120); assert.equal(E.codex.sent.length, 1); assert.ok(rows(id).some((x) => x.text === '查完了')); hub.holdMs = was; delete E.claude.setPerm; delete E.claude.answer;
+});
+test('图片路径要整条对上才给；GPT 的步骤图不会把后台弄崩', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-pic-')), png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'); fs.mkdirSync(path.join(dir, 'in')); for (const f of ['in/a.png', 'a.png']) fs.writeFileSync(path.join(dir, f), png); fs.writeFileSync(path.join(dir, 'fake.png'), 'secret');
+  fresh(); const id = hub.create({ provider: 'codex', cwd: dir, project: 't' }); await say(id, '看 ![图](in/a.png) 和 ![假](fake.png)'); await nap(); const at = (p) => hub.picFile(id, 1, p); assert.equal(at('in/a.png'), path.join(dir, 'in/a.png').replaceAll('/', path.sep)); assert.equal(at('a.png'), null); assert.equal(at('fake.png'), null);
+  const { Codex } = await import('../lib/engines/codex.mjs'), c = new Codex({ bin: 'x', config: () => ({}) }), got = []; c.threads.set('t', { emit: (x) => got.push(x) });
+  c.on({ method: 'item/completed', params: { threadId: 't', item: { id: 'i', type: 'mcpToolCall', server: 's', tool: 'shot', arguments: {}, result: { content: [{ type: 'image', data: png.toString('base64'), mimeType: 'image/png' }] } } } }); assert.equal(got[0].row.meta.pics.length, 1);
+});
