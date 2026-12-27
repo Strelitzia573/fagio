@@ -244,7 +244,6 @@ function patchMsgs() {
   while (B.children.length > H.length) B.lastElementChild.remove();
 }
 const nice = (m) => { if (!m) return ''; for (const p of P) { const x = MODELS[p]?.find((k) => k.id === m || k.id === base(m)); if (x && x.id !== 'default') return x.name; } return m.replace(/^claude-/, 'Claude ').replace(/^gpt-/, 'GPT-').replace(/^gemini-/, 'Gemini '); };
-const START = [['聊小说', '我们继续聊小说。'], ['练英语', '陪我练英语：我说一句，你先改对，再给一个更地道的说法。我先来：'], ['学写代码', '教我写代码，用简单的例子一步步讲：'], ['查资料', '帮我查一下，并附上来源：']];
 function view() {
   const c = S.d; if (!c) { const h = new Date().getHours(); V.innerHTML = `<div class="col hello"><h2>${h < 5 ? '夜深了' : h < 11 ? '早上好' : h < 14 ? '中午好' : h < 18 ? '下午好' : '晚上好'}，聊点什么？</h2></div>`; return; }
   V.innerHTML = `<div class="col">${c.more ? '<button class="early" data-early>显示更早的内容</button>' : ''}<div id="ms"></div>${S.late ? '<button class="early" data-late="1">回到最新的内容</button>' : ''}<div id="lv"><div id="pt"></div><div id="asks"></div><div id="now"></div><div id="qu"></div></div></div>`; patchMsgs(); live();
@@ -309,7 +308,7 @@ V.onclick = safe(async (e) => {
 const HINT = '说点什么…', GOAL = '想达成什么目标？';
 function dock() {
   const D = $('#dock'); if (S.page !== 'chat') { D.innerHTML = ''; return; }
-  D.innerHTML = `<div><button id="down" title="回到底部" hidden>${IC.down}</button><div id="notes"></div><div id="at" hidden></div><div class="box"><div id="pics" class="pics" hidden></div><div class="ed"><div id="ghost" hidden></div><textarea id="in" rows="1" writingsuggestions="false" placeholder="${S.goal ? GOAL : HINT}"></textarea></div><div class="ctl" id="ctl"></div></div>${S.d ? '' : `<div class="starts">${START.map(([n], i) => `<button data-c="start" data-i="${i}">${n}</button>`).join('')}</div>`}</div>`;
+  D.innerHTML = `<div><button id="down" title="回到底部" hidden>${IC.down}</button><div id="notes"></div><div id="at" hidden></div><div class="box"><div id="pics" class="pics" hidden></div><div class="ed"><div id="ghost" hidden></div><textarea id="in" rows="1" writingsuggestions="false" placeholder="${S.goal ? GOAL : HINT}"></textarea></div><div class="ctl" id="ctl"></div></div></div>`;
   const i = $('#in'); i.value = draftOf(dkey()).t; S.pics = [...draftOf(dkey()).p]; const size = () => { i.style.height = 'auto'; i.style.height = i.scrollHeight + 'px'; const has = !!i.value.trim() || S.pics.length > 0, g = $('.go[data-c="send"], .go[data-c="stop"]'); if (S.d?.live.busy && (!!$('.go.stop2') !== has)) return ctl(); if (g?.dataset.c === 'send') g.disabled = !has; }; let st; i.oninput = () => { size(); mention(); clearTimeout(st); const k = dkey(); const ed = S.edit?.seq; st = setTimeout(() => { if (dkey() !== k || $('#in') !== i || S.edit?.seq !== ed) return; if (ed) saveDraft(ekey(), i.value === S.edit.t ? '' : i.value, S.pics); else saveDraft(k, i.value); }, 400); };
   i._size = size; i.onscroll = () => { $('#ghost').scrollTop = i.scrollTop; };
   i.onkeydown = (e) => { if (R && !e.ctrlKey && !e.metaKey && (e.key.length === 1 || ['Backspace', 'Delete', 'Process'].includes(e.key))) closeVoice(R);        // 说着说着动手打字，就停下来让你改
@@ -330,7 +329,7 @@ const effOf = (k) => k.effort || MODELS[k.provider]?.find((m) => m.id === k.mode
 const EFF = (e) => ({ low: '低', medium: '中', high: '高', xhigh: '超高', max: '最高', ultra: 'Ultra', ultracode: 'Ultra', persistent: '持续' })[e] || e;
 $('#dock').onclick = safe(async (e) => {
   const b = e.target.closest('[data-c]'); if (!b) return; const c = b.dataset.c;
-  if (c === 'start') { const i = $('#in'); i.value = START[b.dataset.i][1]; i.focus(); i.oninput(); if (b.dataset.i === '0' && !S.new.cwd) pickFolder($('[data-c=dir]'), '小说在哪个文件夹？'); return; } if (c === 'dir') return pickFolder(b);
+  if (c === 'dir') return pickFolder(b);
   if (c === 'send') return send(); if (c === 'stop') return api('/api/stop', { conv: S.id }); if (c === 'mic') return mic(); if (c === 'nomic') return mic(true); if (c === 'vdev') return micMenu(b); if (c === 'vlang') { localStorage.vlang = localStorage.vlang === 'en-US' ? 'zh-CN' : 'en-US'; if (R?.live) R.rec.stop(); return ctl(); }
   if (c === 'img') { const f = document.createElement('input'); f.type = 'file'; f.accept = 'image/*'; f.multiple = true; f.onchange = () => addPics([...f.files]); return f.click(); }
   if (c === 'goal') { S.goal = !S.goal; $('#in').placeholder = S.goal ? GOAL : HINT; $('#in').focus(); return ctl(); }
