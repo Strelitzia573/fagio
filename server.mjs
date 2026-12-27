@@ -9,7 +9,7 @@ import { DATA, ROOT, PROVIDERS, LABEL, isDir, killTree } from './lib/util.mjs';
 
 const PUB = path.join(ROOT, 'public'), UP = path.join(DATA, 'uploads'), VO = path.join(DATA, 'voice');
 for (const d of [UP, VO]) fs.mkdirSync(d, { recursive: true });
-const TYPES = { '.webmanifest': 'application/manifest+json', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.mjs': 'text/javascript; charset=utf-8', '.woff2': 'font/woff2' };
+const TYPES = { '.webmanifest': 'application/manifest+json', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.mjs': 'text/javascript; charset=utf-8', '.woff2': 'font/woff2' };
 const hub = new Hub(), PORT = Number(process.env.PORT) || hub.cfg.port, clients = new Set();
 
 hub.on('ev', (e) => { const s = `data: ${JSON.stringify(e)}\n\n`; for (const r of clients) try { r.write(s); } catch { clients.delete(r); } });
@@ -96,6 +96,7 @@ const server = http.createServer(async (q, r) => {
     }
     if (GET[u.pathname]) { const o = await GET[u.pathname](u.searchParams); return o ? send(200, o) : send(404, { error: '找不到这个对话' }); }
     if (u.pathname.startsWith('/up/')) { const f = path.join(UP, path.basename(u.pathname)); return fs.statSync(f, { throwIfNoEntry: false })?.isFile() && TYPES[path.extname(f)] ? send(200, fs.readFileSync(f), TYPES[path.extname(f)]) : send(404, {}); }
+    if (u.pathname === '/img') { const f = hub.picFile(u.searchParams.get('c'), u.searchParams.get('s'), u.searchParams.get('p')); return f ? send(200, fs.readFileSync(f), TYPES[path.extname(f).toLowerCase()]) : send(404, {}); }
     const f = path.join(PUB, path.normalize(u.pathname === '/' ? '/index.html' : decodeURIComponent(u.pathname)));
     if (!f.startsWith(PUB + path.sep) || !fs.statSync(f, { throwIfNoEntry: false })?.isFile()) return send(404, { error: 'not found' });
     r.setHeader('content-security-policy', "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
@@ -109,5 +110,5 @@ const quit = async () => { if (closing) return; closing = true; setTimeout(() =>
 for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK']) process.on(s, quit);
 process.on('exit', earOff);
 // 从 Fagio 窗口启动时：窗口关掉三分钟、手头也没有在跑的活，就自己退出
-if (process.env.FAGIO_AUTOEXIT) { let idle = 0; setInterval(() => { idle = clients.size || [...hub.live.values()].some((l) => l.busy || l.goalOn || l.holding) ? 0 : idle + 1; if (idle >= 6) quit(); }, (Number(process.env.FAGIO_AUTOEXIT) || 3) * 1e4).unref(); }
+if (process.env.FAGIO_AUTOEXIT) { let idle = 0; setInterval(() => { idle = clients.size || [...hub.live.values()].some((l) => l.busy || l.bg?.length || l.goalOn || l.holding) ? 0 : idle + 1; if (idle >= 6) quit(); }, (Number(process.env.FAGIO_AUTOEXIT) || 3) * 1e4).unref(); }
 process.on('unhandledRejection', (e) => console.error('[unhandled]', e?.message || e));

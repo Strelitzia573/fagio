@@ -1,10 +1,10 @@
 <p align="center"><img src="docs/banner.jpg" alt="Fagio：一位自动帮手，三颗大脑，一个窗口"></p>
 
-<p align="center"><b>把 Claude、GPT、Gemini 请进同一场茶会。</b><br>Windows 桌面应用 · 数据留在本机 · 自用的同人小项目</p>
+<p align="center"><b>把 Claude、GPT、Gemini 请进同一场茶会。</b><br>Windows 桌面应用 · 对话记录存在本机 · 自用的同人小项目</p>
 
 > *「F·A·G·I·O —— Facilitatrice Automatisée Généraliste Interactive et Omnitâche。」*
 >
-> 翻译过来就是：**会互动、什么都能干的全能自动帮手。**
+> 翻译过来就是：**全功能通用型自动机关。**
 
 ## 这是什么
 
@@ -23,14 +23,14 @@ Fagio 只有一个窗口。你坐下喝茶，想让谁回答就点谁；真正�
 | 🗝️ **两边互通** | 旧对话直接搬进来；这里聊完，回官方软件也能接着聊 |
 | 🎙️ **张嘴就行** | 边说边出字，常用人名会自动纠正 |
 | ⏳ **发条余量** | 三家还剩多少额度、上下文用了多少，圆环一眼看完 |
-| 🎯 **上紧发条** | 给它一个目标，它会一路做到完成 |
+| 🎯 **上紧发条** | 给它一个目标，它会一直做，直到完成、卡住，或者你喊停 |
 | 🧰 **机械臂** | 可以用浏览器、操作电脑，不想要就在设置里关掉 |
 
 ## 为什么叫 Fagio
 
-<img src="docs/duo.jpg" width="300" align="right" alt="桑多涅与法捷欧">
+<img src="docs/duo.jpg" width="300" align="right" alt="桑多涅与法洁欧">
 
-名字来自《原神》里的**法捷欧（Fagio）**，它是「木偶」**桑多涅**身边的机关造物。
+名字来自《原神》里的**法洁欧（Fagio）**，它是「木偶」**桑多涅**身边的机关造物。
 
 桑多涅在游戏里的介绍是这样写的：
 
@@ -100,4 +100,4 @@ build.cmd
 
 非商业的个人同人项目，与米哈游 / HoYoverse、Anthropic、OpenAI、Google 都没有关系，也未获其认可。
 
-《原神》、桑多涅、法捷欧及相关图像的版权归米哈游所有，文中插图与图标为游戏内截图。All rights reserved by miHoYo. Other properties belong to their respective owners.
+《原神》、桑多涅、法洁欧及相关图像的版权归米哈游所有，文中插图与图标为游戏内截图。All rights reserved by miHoYo. Other properties belong to their respective owners.

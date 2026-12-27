@@ -20,7 +20,7 @@ function inline(s) {
   s = s.replace(/\$\$([^\u0000]+?)\$\$|\\\[([^\u0000]+?)\\\]/g, (a, x, y) => hold(tex(x ?? y, true), a)).replace(/\\\(([^\u0000]+?)\\\)/g, (a, x) => hold(tex(x, false), a));
   // 单个 $ 也可能是钱或变量名：两边不能有空格，后面不能跟数字，里面不能有中文
   s = s.replace(/(^|[^\\$\w])\$(?![\s$])([^$\n\u0000\u4e00-\u9fff]*?[^\s$\\])\$(?![\w$])/g, (a, b, x) => b + hold(tex(x, false), a.slice(b.length)));
-  s = s.replace(/!?\[([^\]\n]*)\]\(<?([^)\s>]+(?:\([^)\s]*\)[^)\s>]*)?)>?(?:\s+"[^"]*")?\)/g, (a, t, u) => { u = plain(u); t = plain(t) || u; return /^https?:\/\//i.test(u) ? hold(`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(t)}</a>`, a) : hold(`<span class="path" title="${esc(decodeURIComponentSafe(u))}">${esc(t)}</span>`, a); });
+  s = s.replace(/!?\[([^\]\n]*)\]\(<?([^)\s>]+(?:\([^)\s]*\)[^)\s>]*)?)>?(?:\s+"[^"]*")?\)/g, (a, t, u) => { u = plain(u); t = plain(t) || u; return /^https?:\/\//i.test(u) ? hold(`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(t)}</a>`, a) : hold(`<span class="path"${a[0] === '!' && /\.(png|jpe?g|webp|gif)$/i.test(u) ? ` data-pic="${esc(u)}"` : ''} title="${esc(decodeURIComponentSafe(u))}">${esc(t)}</span>`, a); });
   s = s.replace(/https?:\/\/[^\s<>\u0000，。；）】」"']+/g, (u) => { const m = u.match(/[.,;:!?)\]]+$/); const e = m ? m[0] : ''; u = e ? u.slice(0, -e.length) : u; return hold(`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(u)}</a>`, u) + e; });
   s = esc(s).replace(/\*\*([^\s*](?:[^*]|\*(?!\*))*?)\*\*/g, '<b>$1</b>').replace(/(^|[^\w*])\*([^\s*][^*\n]*?)\*(?![\w*])/g, '$1<i>$2</i>').replace(/~~([^~]+)~~/g, '<s>$1</s>');
   return s.replace(/\u0000(\d+)\u0000/g, (_, n) => keep[n] ?? '');

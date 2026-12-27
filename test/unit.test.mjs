@@ -79,3 +79,21 @@ test('外部工具：开关管得住，GPT 的确认按权限来，名字认得�
   rq(1, null); assert.equal(sent[0].result.action, 'decline'); rq(2, { codex_approval_kind: 'mcp_tool_call', persist: ['session'], tool_params: { x: 1 } }); assert.equal(got[0].title, '操作电脑'); assert.equal(got[0].session, true); c.answer(got[0].id, { allow: true, always: true }); assert.deepEqual(sent[1].result, { action: 'accept', content: {}, _meta: { persist: 'session' } });
   assert.deepEqual(cleanConfig({ tools: { desk: false, chrome: 'x', z: true } }).tools, { desk: false }); assert.equal(kindOf('mcp__desk__click'), 'pc'); assert.equal(kindOf('desk·click'), 'pc'); assert.equal(kindOf('mcp__browser__browser_click'), 'browser'); assert.equal(kindOf('mcp__claude-in-chrome__navigate'), 'browser');
 });
+
+test('图片：存得下、认得出、不乱给', async () => {
+  const { default: fs } = await import('node:fs'), { default: path } = await import('node:path'), { ROOT } = await import('../lib/util.mjs');
+  const { picsOf, picPath } = await import('../lib/pics.mjs'), { md } = await import('../public/md.js'), { codexItem, parseClaude, parseCodex } = await import('../lib/parsers.mjs'), { DATA } = await import('../lib/util.mjs');
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', up = (n) => path.join(DATA, 'uploads', n);
+  const a = picsOf([{ type: 'text', text: 'x' }, { type: 'image', source: { type: 'base64', media_type: 'image/png', data: png } }]), b = picsOf([{ type: 'image', data: png, mimeType: 'image/png' }]), c = picsOf([{ type: 'input_image', image_url: 'data:image/png;base64,' + png }]);
+  assert.match(a[0], /^p[0-9a-f]{24}\.png$/); assert.deepEqual(a, b); assert.deepEqual(a, c); assert.ok(fs.existsSync(up(a[0])));
+  assert.deepEqual(picsOf([{ type: 'image', data: Buffer.from('<html>').toString('base64') }]), []); assert.deepEqual(picsOf('文字'), []);
+  assert.equal(picPath('\\\\server\\x\\a.png'), null); assert.equal(picPath('a.png'), null); assert.equal(picPath(path.join(ROOT, 'package.json')), null); assert.equal(picPath('file:///' + path.join(ROOT, 'public/icon.png').replaceAll('\\', '/')), path.join(ROOT, 'public/icon.png')); assert.equal(picPath('public/icon.png', ROOT), path.join(ROOT, 'public', 'icon.png'));
+  assert.match(md('看 ![猫](C:/a/b.png)'), /data-pic="C:\/a\/b\.png"/); assert.doesNotMatch(md('[猫](C:/a/b.png) ![声音](C:/a/b.wav)'), /data-pic/);
+  const v = codexItem({ type: 'ImageView', path: 'file:///C:/a/b.png' }); assert.equal(v.meta.k, 'read'); assert.equal(v.text, 'b.png'); assert.equal(v.shots.length, 1);
+  const f = path.join(DATA, 'pics-test.jsonl'), img = { type: 'image', source: { type: 'base64', media_type: 'image/png', data: png } }, L = (o) => JSON.stringify({ sessionId: 's', timestamp: '2026-01-01T00:00:00Z', ...o });
+  fs.writeFileSync(f, [L({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: '看图' }, img] } }), L({ type: 'assistant', message: { id: 'm', role: 'assistant', model: 'claude-x', content: [{ type: 'tool_use', id: 't1', name: 'Read', input: { file_path: 'C:/a.png' } }] } }), L({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', content: [img] }] } })].join('\n'));
+  const r = await parseClaude(f); assert.deepEqual(r.msgs[0].meta.images, a); assert.equal(r.msgs[0].text, '看图\n[图片 ×1]'); assert.deepEqual(r.msgs.find((m) => m.role === 'tool').meta.pics, a);
+  const X = (p) => JSON.stringify({ timestamp: '2026-01-01T00:00:00Z', type: 'event_msg', payload: { type: 'item_completed', item: p } });
+  fs.writeFileSync(f, [X({ type: 'UserMessage', id: '1', content: [{ type: 'text', text: '看' }, { type: 'local_image', path: path.join(ROOT, 'public/icon.png') }] }), X({ type: 'McpToolCall', id: '2', server: 's', tool: 'shot', arguments: {}, result: { content: [{ type: 'image', data: png, mimeType: 'image/png' }] } })].join('\n'));
+  const x = await parseCodex(f); assert.equal(x.msgs[0].meta.images.length, 1); assert.deepEqual(x.msgs[1].meta.pics, a); assert.equal(x.msgs[1].shots, undefined); for (const y of [f, up(a[0]), up(x.msgs[0].meta.images[0])]) fs.rmSync(y, { force: true });
+});

@@ -254,3 +254,12 @@ test('正在回复时插话：能插就直接送进去，看到后变成正式�
 test('Gemini 一开始就是全自动：外部工具的确认不再弹；提问照样问；Claude 的高风险确认仍留给用户', async () => {
   for (const [p, n] of [['agy', 0], ['claude', 1]]) { const id = fresh(p), e = E[p], got = []; e.answer = (i, a) => { got.push(a.allow); return true; }; e.hold = true; await say(id, '看网页', p, { perm: 'full' }); await nap(); e.emit({ t: 'ask', id: 'x1', kind: 'approve', title: '使用浏览器' }); assert.equal(hub.state(id).asks.length, n); assert.equal(got.length, 1 - n); e.emit({ t: 'ask', id: 'x2', kind: 'question', title: '问' }); assert.equal(hub.state(id).asks.length, n + 1); await hub.stop(id); await nap(); delete e.answer; }
 });
+
+test('后台还有活：显示在忙；自己接着干时算新一轮，不丢内容，也不误标上一句', async () => {
+  const id = fresh('claude'); await say(id, '去查一下', 'claude'); await nap(); const e = E.claude.emit, c = () => hub.list().find((x) => x.id === id); assert.equal(hub.L(id).busy, false);
+  e({ t: 'bg', tasks: [{ id: 'a', text: '审代码' }] }); assert.equal(c().bg, 1); assert.equal(hub.state(id).bg[0].text, '审代码'); await assert.rejects(hub.openIn(id), /后台还有事/);
+  e({ t: 'bg', tasks: [] }); e({ t: 'busy', self: true }); assert.equal(c().busy, true); assert.equal(c().bg, 0); e({ t: 'item', row: { role: 'assistant', text: '查完了' } });
+  await say(id, '然后呢', 'claude'); assert.equal(hub.state(id).queue.length, 1, '它自己在说时，新的话要排队或插进去'); hub.L(id).queue = [];
+  e({ t: 'done', status: 'failed', error: '断了' }); await nap(); assert.equal(c().busy, false); assert.deepEqual(rows(id).map((x) => x.text), ['去查一下', '好', '查完了', '断了']); assert.ok(!rows(id)[0].meta?.failed);
+  await say(id, '再来', 'claude'); await nap(); hub.L(id).busy = false; const run = E.claude.emit; hub.L(id).run = null; run({ t: 'busy', self: true }); run({ t: 'done', status: 'completed' }); assert.equal(hub.L(id).busy, false);
+});

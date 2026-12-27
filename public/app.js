@@ -33,10 +33,10 @@ const mine = () => S.convs.filter((c) => !c.archived && (S.area === 'all' || c.a
 const acts = (l) => `<span class="acts">${l.map(([a, ic, t]) => `<a role="button" tabindex="0" data-act="${a}" title="${t}">${IC[ic]}</a>`).join('')}</span>`;
 /** 状态灯：闪烁=正在做，黄=等你处理，蓝=做完了你还没看。平时什么都不显示。 */
 const fresh = () => stored('unread', {}), mark = (id, v) => { const u = fresh(); if (v) u[id] = v; else if (!u[id]) return; else delete u[id]; const k = Object.keys(u); for (const x of k.slice(0, Math.max(0, k.length - 60))) delete u[x]; localStorage.unread = JSON.stringify(u); };
-const state = (c, u = fresh()[c.id]) => c.asking ? ['ask', 'Waiting for you'] : c.busy ? ['run', 'Working'] : u === 'fail' ? ['ask', 'Failed'] : u ? ['new', 'Done'] : [];
+const state = (c, u = fresh()[c.id]) => c.asking ? ['ask', 'Waiting for you'] : c.busy ? ['run', 'Working'] : c.bg ? ['run', 'Working in background'] : u === 'fail' ? ['ask', 'Failed'] : u ? ['new', 'Done'] : [];
 const lamp = (k, t) => k ? `<i class="lamp l-${k}" title="${t}"></i>` : '', light = (c) => lamp(...state(c));
 /** 标签上的灯：汇总那一家的对话。先提醒等你的，再提醒做完没看的，最后才是还在做的。列表里看不到的不算。 */
-const areaLamp = (a) => { const u = fresh(), l = S.convs.filter((c) => c.area === a && !c.archived && (c.busy || c.pinned || !isNoise(c) && !pj(c.project).hidden)).map((c) => state(c, u[c.id] || '')); return lamp(...(['ask', 'new', 'run'].map((k) => l.find((x) => x[0] === k)).find(Boolean) || [])); };
+const areaLamp = (a) => { const u = fresh(), l = S.convs.filter((c) => c.area === a && !c.archived && (c.busy || c.bg || c.pinned || !isNoise(c) && !pj(c.project).hidden)).map((c) => state(c, u[c.id] || '')); return lamp(...(['ask', 'new', 'run'].map((k) => l.find((x) => x[0] === k)).find(Boolean) || [])); };
 const convRow = (c, sub, tagp) => `<div class="cv${c.id === S.id && S.page === 'chat' ? ' on' : ''}" role="button" tabindex="0" data-id="${esc(c.id)}"><span class="t">${esc(c.title || '新对话')}${sub ? `<small>${esc(sub)}</small>` : ''}</span>${tagp ? `<i class="tag">${esc(tagp)}</i>` : ''}${light(c)}${acts(c.archived ? [['unarch', 'undo', '恢复']] : [['pin', 'pin', c.pinned ? '取消置顶' : '置顶'], ['name', 'pen', '改名'], ['arch', 'box', '归档']])}</div>`;
 const projRow = (n, k) => `<div class="cv pr" role="button" tabindex="0" data-pj="${esc(n)}">${IC.folder}<span class="t">${esc(pname(n))}</span><em>${k}</em>${acts([['pin', 'pin', pj(n).pinned ? '取消置顶' : '置顶'], ['name', 'pen', '改名'], ['arch', 'box', pj(n).hidden ? '恢复' : '归档']])}</div>`;
 /* 左下角额度卡：看哪家就显示哪家，“全部”时三家并排。圆环是剩下多少，低于 20% 变黄、低于 5% 变红。 */
@@ -187,13 +187,19 @@ function setFolder(n) { if (R) closeVoice(R); const i = $('#in'), t = i.value, p
 async function reopen(id) { const p = S.pick, g = S.goal; await open(id); S.pick = p; S.goal = g; refresh(); }
 
 /* ── 对话内容 ── */
+// 原图已经被删掉的，不留一个破图标
+V.addEventListener('error', (e) => { if (e.target.matches?.('.pic')) e.target.remove(); }, true);
 const rel = (p) => { if (!p) return ''; const n = (x) => x.replace(/\\/g, '/').replace(/\/$/, ''), a = n(p), b = n(S.d?.dir || S.d?.conv.cwd || ''); return b && a.toLowerCase().startsWith(b.toLowerCase() + '/') ? a.slice(b.length + 1) : /^([A-Za-z]:)?\//.test(a) ? a.split('/').pop() : a; };
 const lang = (p) => ({ ps1: 'powershell', mjs: 'js', txt: '', log: '', csv: '' }[(p || '').split('.').pop().toLowerCase()] ?? (/\.\w+$/.test(p || '') ? p.split('.').pop().toLowerCase() : ''));
 /** 一步操作一行：做了什么、对谁做的。细节点开才生成。 */
+const picURL = (seq, p) => `/img?c=${encodeURIComponent(S.id)}&s=${seq}${p ? '&p=' + encodeURIComponent(p) : ''}`, shot = (src, alt = '图片') => `<img class="pic" loading="lazy" src="${esc(src)}" alt="${esc(alt)}">`, noMark = (t) => t.replace(/\n?\[图片( ×\d+)?\]/g, '').trim();
+/** 回答里插的本地图片：先按文件名显示，存好以后换成真图。 */
+const withPics = (h, seq) => h.replace(/<span class="path" data-pic="([^"]*)"[^>]*>([^<]*)<\/span>/g, (_, p, t) => { const d = document.createElement('i'); d.innerHTML = p; const a = document.createElement('i'); a.innerHTML = t; return shot(picURL(seq, d.textContent), a.textContent); });
 function tool(r) {
   const m = shapeOf(r), k = m.k === 'write' && /updated|overw/i.test(m.output || '') ? 'edit' : m.k, L = m.k === 'other' ? (m.name || '').split(/__|·/).pop().replace(/_/g, ' ') : KIND[k], tgt = m.path ? rel(m.path) : m.cmd ? m.cmd.replace(/^cd\s+("[^"]*"|\S+)\s*(&&|;)\s*/, '').split('\n')[0] : m.q || r.text || '';
   const see = m.code || m.diff || m.k === 'read' || m.k === 'run' || m.output || m.raw || m.steps;
-  const own = noteOf(m), say = own || m.k === 'run' && brief(m.cmd); return `<details class="to${see ? '' : ' flat'}" data-t="${r.seq}"><summary><b>${esc(own || (say ? past(say) : L))}</b><span class="x${m.cmd ? ' mono' : ''}" title="${esc(m.path || m.cmd || tgt)}">${say ? '' : esc(tgt)}</span>${delta(m)}</summary><div class="tb"></div></details>`;
+  const pics = m.pics?.length ? m.pics.map((n) => shot('/up/' + n)).join('') : m.k === 'read' && !m.error && /\.(png|jpe?g|webp|gif)$/i.test(m.path || '') ? shot(picURL(r.seq)) : '';
+  const own = noteOf(m), say = own || m.k === 'run' && brief(m.cmd); return `<details class="to${see ? '' : ' flat'}" data-t="${r.seq}"><summary><b>${esc(own || (say ? past(say) : L))}</b><span class="x${m.cmd ? ' mono' : ''}" title="${esc(m.path || m.cmd || tgt)}">${say ? '' : esc(tgt)}</span>${delta(m)}</summary><div class="tb"></div></details>${pics ? `<div class="shots">${pics}</div>` : ''}`;
 }
 /** 一步一行，直接看得到；多了就把前面的收起来，留最近六步。记步骤这类杂事不占行。 */
 function steps5(g) {
@@ -201,7 +207,7 @@ function steps5(g) {
   return `<div class="run">${old.length ? `<details class="tl"><summary>${IC.chev}<span>前面 ${old.length} 步 · ${esc(story(old, false))}</span></summary><div class="tls">${old.map(tool).join('')}</div></details>` : ''}<div class="tls">${l.slice(old.length).map(tool).join('')}</div></div>`;
 }
 const delta = (m) => { const l = (m.diff || '').split('\n'), a = m.code && !m.diff ? m.code.trimEnd().split('\n').length : l.filter((x) => /^\+/.test(x)).length, b = l.filter((x) => /^-/.test(x)).length; return ['edit', 'write'].includes(m.k) && (a || b) ? `<em class="df">${a ? `<ins>+${a}</ins>` : ''}${b ? `<del>−${b}</del>` : ''}</em>` : ''; };
-const cleanOut = (m) => { let o = m.output || ''; if (m.k === 'read') o = o.replace(/^Showing lines .*\n?/, '').replace(/^ *\d+(→|\t| (?=\S)|$)/gm, ''); return o.replace(/^\n+/, '').trimEnd(); };
+const cleanOut = (m) => { let o = m.output || ''; if (m.pics?.length || /^\s*\[图片\]\s*$/.test(o)) o = noMark(o); if (m.k === 'read') o = o.replace(/^Showing lines .*\n?/, '').replace(/^ *\d+(→|\t| (?=\S)|$)/gm, ''); return o.replace(/^\n+/, '').trimEnd(); };
 function toolBody(r) {
   const m = shapeOf(r), out = cleanOut(m), dull = !m.error && (m.k === 'write' || m.k === 'edit'), H = [];
   if (m.error) H.push('<p>这一步没全做成</p>');
@@ -220,8 +226,8 @@ function msgs(list) {
   while (i < list.length) {
     const m = list[i], k = m.meta || {};
     if (m.role === 'tool') { const g = []; do g.push(list[i++]); while (list[i]?.role === 'tool' && !list[i].meta?.say); if (k.say) { const w = m.provider + (m.model || ''), who = w !== last && m.model ? `<div class="who">${esc(nice(m.model))}</div>` : ''; if (m.model) last = w; H.push(`<div class="mw say">${who}<div class="a">${md(k.say)}</div></div>`); } H.push(steps5(g)); continue; }
-    if (m.role === 'user') { last = null; H.push(`<div class="u${m.text.length > 900 ? ' long' : ''}${k.failed ? ' failed' : ''}" data-s="${m.seq}"><div>${k.goal ? '<b>目标：</b>' : ''}${esc(m.text)}${(k.images || []).map((f) => `<img src="/up/${esc(f)}" alt="附图">`).join('')}</div>${k.failed ? `<p>没有送达 <button class="lk" data-retry="${m.seq}">重试</button><button class="lk" data-reuse="${m.seq}">取回</button></p>` : bar(m, 1)}</div>`); }
-    else if (m.role === 'assistant') { const w = m.provider + (m.model || ''), who = w !== last ? `<div class="who">${dot(m.provider)}${esc(nice(m.model) || LABEL[m.provider])}</div>` : ''; last = w; H.push(`<div class="mw" data-s="${m.seq}">${who}<div class="a">${md(m.text)}</div>${bar(m)}</div>`); }
+    if (m.role === 'user') { last = null; H.push(`<div class="u${m.text.length > 900 ? ' long' : ''}${k.failed ? ' failed' : ''}" data-s="${m.seq}"><div>${k.goal ? '<b>目标：</b>' : ''}${esc(k.images?.length ? noMark(m.text) : m.text)}${(k.images || []).map((f) => `<img src="/up/${esc(f)}" alt="附图">`).join('')}</div>${k.failed ? `<p>没有送达 <button class="lk" data-retry="${m.seq}">重试</button><button class="lk" data-reuse="${m.seq}">取回</button></p>` : bar(m, 1)}</div>`); }
+    else if (m.role === 'assistant') { const w = m.provider + (m.model || ''), who = w !== last ? `<div class="who">${dot(m.provider)}${esc(nice(m.model) || LABEL[m.provider])}</div>` : ''; last = w; H.push(`<div class="mw" data-s="${m.seq}">${who}<div class="a">${withPics(md(m.text), m.seq)}</div>${bar(m)}</div>`); }
     else if (k.kind === 'plan') { const at = list.findLastIndex((x) => x.role === 'user'); if (!(S.d.live.busy && i > at)) { const n = k.steps.filter((x) => x.status === 'completed').length; H.push(`<details class="tl"><summary>${IC.chev}<span>${n === k.steps.length ? `已完成 ${n} 步` : `已完成 ${n}/${k.steps.length} 步`}</span></summary>${stepList(k.steps)}</details>`); } }
     else if (k.kind === 'compact') H.push(`<div class="ev"><span>记忆已压缩${k.pre ? ` · ${K(k.pre)}${k.post ? ` → ${K(k.post)}` : ''}` : ''}</span>${m.text ? `<button data-full="${m.seq}">摘要</button>` : ''}</div>`);
     else if (k.kind === 'handoff') { const s = k.stats || {}; last = null; H.push(`<div class="ev"><span>${s.branch ? '延续对话' : k.from === k.to ? `${LABEL[k.to]} 已跟上` : `${LABEL[k.from]} → ${LABEL[k.to]}`} · ${s.native ? '记忆完整' : s.edited ? '使用你的版本' : `${s.verbatim} 条消息`}</span>${m.text || k.file ? `<button data-full="${m.seq}">详情</button>` : ''}</div>`); }
@@ -260,7 +266,7 @@ function live() {
   const l = S.d?.live; if (!$('#lv') || !l) return; const p = S.pick?.provider && l.busy ? l.provider || S.d.conv.area : S.d.conv.area;
   put('#pt', l.partial?.text ? `<div class="who">${dot(p)}${esc(nice(l.model || S.d.conv.model) || LABEL[p])}</div><div class="a"></div>` : l.tool?.say ? `<div class="a">${md(l.tool.say)}</div>` : ''); if (l.partial?.text) morph($('#pt .a'), md(l.partial.text));
   const A = $('#asks'), ids = new Set(l.asks.map((a) => a.id)); for (const e of [...A.children]) if (!ids.has(e.dataset.ask)) e.remove(); for (const a of l.asks) if (![...A.children].some((e) => e.dataset.ask === a.id)) A.insertAdjacentHTML('beforeend', ask(a));
-  put('#now', l.busy && !l.asks.length ? capsule(l) : '');
+  put('#now', l.busy && !l.asks.length ? capsule(l) : !l.busy && l.bg?.length ? `<div class="cap"><button disabled><i class="pulse ${S.d.conv.area}"></i><span class="x">${esc(`In background · ${l.bg[0].text}${l.bg.length > 1 ? ` +${l.bg.length - 1}` : ''}`)}</span></button></div>` : '');
   put('#qu', (l.hold && l.queue?.length ? `<div class="note wrap"><b class="st">Waiting</b><span>${esc(l.hold)}</span><button class="lk" data-split="1">在副本中发送</button></div>` : l.paused && l.queue?.length ? `<div class="note"><span>${l.queue.length} 条待发送</span><button class="lk" data-resume="1">发送</button><button class="lk" data-clearq="1">全部取回</button></div>` : '') + (l.queue || []).map((q) => `<div class="note">${dot(q.provider)}<b class="st">${q.steer ? 'Sent' : 'Queued'}</b><span title="${esc(q.text)}">${esc(q.text)}</span>${q.steer ? '<small>做完这一步就看</small>' : `${l.busy ? '<button class="lk" data-nowq="1" title="停下当前回复，马上看这句">现在就说</button>' : ''}<button class="lk" data-unq="${esc(q.id)}">编辑</button>`}</div>`).join(''));
   elapsed(); bottom();
 }
@@ -281,7 +287,7 @@ function ask(a) {
 }
 V.onclick = safe(async (e) => {
   const t = e.target, b = t.closest('button');
-  if (!b && t.matches('.u img')) return dialog(`<img class="zoom" src="${esc(t.getAttribute('src'))}" alt="预览图"><div class="row"><button class="btn" value="">关闭</button></div>`);
+  if (!b && t.matches('.u img,.pic')) return dialog(`<img class="zoom" src="${esc(t.getAttribute('src'))}" alt="预览图"><div class="row"><button class="btn" value="">关闭</button></div>`);
   if (!b && t.closest('.u.long')) return t.closest('.u.long').classList.remove('long');
   if (!b) return; const d = b.dataset, row = (n) => S.d.msgs.find((x) => x.seq === +n);
   if (d.cp) { const m = row(d.cp); await navigator.clipboard.writeText(m.role === 'assistant' ? plain(m.text) : m.text); b.innerHTML = IC.check; setTimeout(() => { b.innerHTML = IC.copy; }, 1200); return; }
@@ -630,6 +636,7 @@ function on(e) {
   if (e.t === 'models') { delete MODELS[e.provider]; loadModels(e.provider).then(() => { if (S.page === 'chat') { ctl(); top(); } }); if (e.fresh.length) toast(`新模型 · ${e.fresh.slice(0, 3).join('、')}`); return; }
   if (e.t === 'info') { S.info = e.info; for (const p of P) if (S.info[p]?.login && !MODELS[p]) loadModels(p); if (S.page === 'set') { const sc = $('#set-conn'); if (sc) sc.innerHTML = connHtml(); else settings(); } return; }
   if (['busy', 'done', 'ask', 'ask-gone'].includes(e.t)) { const c = S.convs.find((x) => x.id === e.conv); if (c) { if (e.t === 'busy') c.busy = true; if (e.t === 'done') { c.busy = c.asking = false; if (e.status !== 'interrupted' && (e.conv !== S.id || S.page !== 'chat' || document.hidden)) mark(e.conv, e.status === 'failed' ? 'fail' : 'new'); } if (e.t === 'ask') c.asking = true; if (e.t === 'ask-gone') c.asking = false; side(); } else refresh(); if (e.t === 'done') { quota(e.provider); refresh(); if (document.hidden && window.Notification?.permission === 'granted') new Notification(c?.title || 'Fagio', { body: `${LABEL[e.provider]} ${e.status === 'completed' ? '回复好了' : '停下了'}` }); } }
+  if (e.t === 'bg') { const c = S.convs.find((x) => x.id === e.conv); if (c) { c.bg = e.tasks.length; side(); } if (e.conv === S.id && S.d) S.d.live.bg = e.tasks; }
   if (e.t === 'changed') { refresh(); if (e.conv === S.id && S.page === 'chat' && !S.late) safe(resync)(); return; }
   if (e.t === 'conv' && e.patch.title) { const c = S.convs.find((x) => x.id === e.conv); if (c) { c.title = e.patch.title; side(); } }
   if (e.conv !== S.id || !S.d) return; const l = S.d.live;
