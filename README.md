@@ -53,7 +53,7 @@ Fagio 只有一个窗口。你坐下喝茶，想让谁回答就点谁；真正�
 - [Antigravity](https://antigravity.google/)
 
 ```bat
-git clone <这个仓库的地址> fagio
+git clone https://github.com/Strelitzia573/fagio.git fagio
 cd fagio
 shell\build.cmd
 shell\Fagio.exe
