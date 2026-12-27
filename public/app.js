@@ -56,11 +56,13 @@ const quota = (p, now) => {
 };
 const resetDue = () => P.some((p) => S.lim?.[p]?.windows?.some((w) => w.reset && w.reset <= Date.now()));
 setInterval(() => { if (!document.hidden && resetDue() && Date.now() - quotaAt > 30e3) quota(); }, 15e3);
+/** 大数用“万”“亿”，留三位有效数字。 */
+const big = (n) => { const [v, u] = n >= 1e8 ? [n / 1e8, ' 亿'] : n >= 1e4 ? [n / 1e4, ' 万'] : [n, '']; return u ? (v >= 100 ? Math.round(v) : v.toFixed(v >= 10 ? 1 : 2)) + u : String(v); };
 function card() {
   const Q = $('#quota'); if (!Q) return; const one = S.area !== 'all' ? S.area : null; Q.className = one || 'all'; let h;
   if (!S.lim) h = '<div class="qr"><i class="spin"></i></div>';
   else if (one) { const a = winOf(one, 300), b = winOf(one, 10080), t = S.lim.today?.[one], old = S.lim[one]?.at && Date.now() - S.lim[one].at > 36e5; const g = (x, n, none) => `<div class="qg"><svg viewBox="0 0 48 48">${ring(x?.left)}<text x="24" y="24">${x ? Math.round(x.left) : '–'}</text></svg><div><b>${n}</b><small>${x ? (x.at ? `${esc(x.at)} 恢复` : '') : none}</small></div></div>`;
-    h = !S.info[one]?.login ? '<p>未登录</p>' : `<div class="qh"><b>${LABEL[one]}</b><span>剩余 % · <button class="lk" data-qref="${one}" title="立即刷新">刷新</button></span></div><div class="qr">${g(a, '5 小时', one === 'claude' ? '对话后更新' : '暂无')}${g(b, '本周', one === 'claude' ? '对话后更新' : '暂无')}</div><div class="qf"><span>今天 ${K(t?.n || 0)} token</span>${t?.hit != null ? `<span>缓存命中 ${Math.round(t.hit * 100)}%</span>` : ''}${old ? '<span title="对话后更新">稍早</span>' : ''}</div>`; }
+    h = !S.info[one]?.login ? '<p>未登录</p>' : `<div class="qh"><b>${LABEL[one]}</b><span>剩余 % · <button class="lk" data-qref="${one}" title="立即刷新">刷新</button></span></div><div class="qr">${g(a, '5 小时', one === 'claude' ? '对话后更新' : '暂无')}${g(b, '本周', one === 'claude' ? '对话后更新' : '暂无')}</div><div class="qf"><span>今天 ${big(t?.all ?? t?.n ?? 0)} token</span>${t?.hit != null ? `<span>缓存命中 ${Math.round(t.hit * 100)}%</span>` : ''}${old ? '<span title="对话后更新">稍早</span>' : ''}</div>`; }
   else h = `<div class="qr">${P.map((p) => { const a = winOf(p, 300), b = winOf(p, 10080); return `<button class="q3 ${p}" data-area="${p}" title="${LABEL[p]}：5 小时剩 ${a ? Math.round(a.left) + '%' : '未知'}，本周剩 ${b ? Math.round(b.left) + '%' : '未知'}"><svg viewBox="0 0 48 48">${ring(b?.left, 21, 4)}${ring(a?.left, 14.5, 4, 'in')}<text x="24" y="24">${b ? Math.round(b.left) : '–'}</text></svg><small>${LABEL[p]}</small></button>`; }).join('')}</div><div class="qf"><span>外圈 本周　内圈 5 小时</span><button class="lk" style="margin-left:auto" data-qref="all" title="立即刷新">刷新</button></div>`;
   if (Q._h !== h) { Q._h = h; Q.innerHTML = h; }
 }

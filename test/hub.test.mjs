@@ -283,3 +283,8 @@ test('在官方 Claude 里跑着：这边也亮灯，等批准时变黄，跑完
   const m = new Map([[n, { since: 5, wait: false }]]); hub.running = () => m; hub.watchOut(); hub.watchOut(); assert.equal(c().since, 5); assert.equal(hub.state(id).out.wait, false); m.set(n, { since: 6, wait: true }); hub.watchOut(); assert.equal(c().wait, true);
   hub.L(id).busy = true; hub.watchOut(); assert.equal(c(), null); hub.L(id).busy = false; hub.watchOut(); m.clear(); hub.watchOut(); assert.equal(c(), null); assert.deepEqual(ev, [false, true, null, true, null]); hub.off('ev', on); delete hub.running;
 });
+
+test('今日用量：总数包含缓存，命中率按 token 算', () => {
+  const add = hub.db.prepare("INSERT INTO usage VALUES(?,'agy','m',?,date('now','localtime'),'n','t',?,?,?,?)"); add.run('t1', Date.now(), 10, 900, 90, 50); add.run('t2', Date.now(), 0, 100, 0, 50);
+  const t = hub.today().agy; assert.equal(t.n, 200); assert.equal(t.all, 1200); assert.equal(t.hit, 1000 / 1100); hub.db.prepare("DELETE FROM usage WHERE key IN ('t1','t2')").run();
+});
