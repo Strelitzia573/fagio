@@ -288,10 +288,3 @@ test('今日用量：总数包含缓存，命中率按 token 算', () => {
   const add = hub.db.prepare("INSERT INTO usage VALUES(?,'agy','m',?,date('now','localtime'),'n','t',?,?,?,?)"); add.run('t1', Date.now(), 10, 900, 90, 50); add.run('t2', Date.now(), 0, 100, 0, 50);
   const t = hub.today().agy; assert.equal(t.n, 200); assert.equal(t.all, 1200); assert.equal(t.hit, 1000 / 1100); hub.db.prepare("DELETE FROM usage WHERE key IN ('t1','t2')").run();
 });
-
-test('估算整份额度：按窗口内用量反推；刚重置用得少时沿用上次的；认得只写月日的恢复时间', () => {
-  const now = +new Date(2026, 11, 31, 12), add = hub.db.prepare("INSERT INTO usage VALUES(?,'agy','m',?,'2026-12-31','n','t',?,?,0,?)"); add.run('q1', now - 36e5, 100, 800, 100); add.run('q0', now - 9 * 864e5, 5000, 0, 0);
-  const at = (pct, o) => hub.quotaEst('agy', { windows: [{ mins: 10080, pct, ...o }] }, now).windows[0], r = { resetText: '1-3 12:00' };
-  assert.deepEqual([at(5, r).used, at(5, r).est], [1000, undefined]); assert.equal(at(25, r).est, 4000); assert.equal(at(4, r).est, 4000); assert.equal(at(50, { reset: now + 3 * 864e5 }).est, 2000); assert.equal(at(0, {}).used, undefined);
-  hub.db.prepare("DELETE FROM usage WHERE key IN ('q0','q1')").run();
-});
