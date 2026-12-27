@@ -1,0 +1,11 @@
+# 聊天记录、录音、图片、设置，绝不进存档
+data/
+node_modules/
+# 本机配置和审稿草稿
+.claude/
+.collab/
+# 编译出来的程序，运行 build.cmd 就能重新生成
+*.exe
+*.log
+*.db
+*.db-*

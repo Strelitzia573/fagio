@@ -1,0 +1,2 @@
+import { get, post, listen, until, tmp } from './live.mjs'; await listen(); const { conv } = await post('/api/new', { cwd: tmp(), project: '__测试', provider: 'codex' });
+const t = Date.now(), d = until((e) => e.conv === conv && e.t === 'conv' && e.patch.goal && e.patch.goal.status !== 'active', 75000); await post('/api/send', { conv, provider: 'codex', model: 'gpt-6-luna', effort: 'low', perm: 'edit', goal: true, text: '在当前文件夹建一个 one.txt，内容是 1，核对后就算完成。' }); console.log('目标最终状态', (await d).patch.goal, Date.now() - t, 'ms'); process.exit();

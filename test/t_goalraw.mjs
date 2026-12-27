@@ -1,0 +1,5 @@
+// 目标会不会自己收尾：直接用引擎测，不经过服务。node test/t_goalraw.mjs <model>
+import { Codex } from '../lib/engines/codex.mjs'; import { detect } from '../lib/detect.mjs'; import { tmp } from './live.mjs';
+const model = process.argv[2], c = new Codex({ bin: (await detect('codex')).bin, config: () => ({ autoCompact: { codex: 0 } }) }), cwd = tmp(), t = Date.now(); let turns = 0, fin; const end = new Promise((r) => { fin = r; });
+const { native } = await c.open({ cwd, model, perm: 'edit', emit: (e) => { if (e.t === 'done') turns++; if (e.t === 'goal' && e.goal && e.goal.status !== 'active') fin(e.goal); } }); const text = '在当前文件夹建一个 one.txt，内容是 1，核对后就算完成。';
+await c.goal(native, { text }); await c.turn({ native, text, model, effort: 'low', perm: 'edit', cwd }); const g = await Promise.race([end, new Promise((r) => setTimeout(() => r(null), 50000))]); console.log(model, g ? g.status : '50 秒还没完成', '轮数', turns, Date.now() - t, 'ms', 'token', g?.used); if (!g) await c.goal(native, null); await c.stop(native).catch(() => {}); await c.req('thread/delete', { threadId: native }).catch(() => {}); c.close(); process.exit();

@@ -1,0 +1,81 @@
+import test from 'node:test'; import assert from 'node:assert/strict';
+import { bareCmd, estTokens, mapPath, projectOf, HOME } from '../lib/util.mjs'; import { buildHandoff } from '../lib/handoff.mjs'; import { cleanClaudeUser, codexItem } from '../lib/parsers.mjs'; import { md } from '../public/md.js';
+test('去掉命令外壳', () => { assert.equal(bareCmd(`"C:\\\\WINDOWS\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe" -Command "Set-Content -LiteralPath a.txt -Value \\"x\\""`), 'Set-Content -LiteralPath a.txt -Value "x"'); assert.equal(bareCmd('git status'), 'git status'); assert.equal(bareCmd("powershell.exe -Command 'Get-Location; ls'"), 'Get-Location; ls'); });
+test('旧 Mac 路径换算和项目名', () => { assert.equal(mapPath('/Users/someone/Documents/x'), HOME + '\\Documents\\x'); assert.equal(projectOf('\\\\?\\C:\\a\\b'), 'b'); assert.equal(projectOf(HOME), '主目录'); assert.equal(projectOf('C:\\r\\.claude\\worktrees\\w1'), 'r'); });
+const mk = (n, len) => Array.from({ length: n }, (_, i) => ({ seq: i + 1, role: i % 2 ? 'assistant' : 'user', provider: 'claude', text: `第${i + 1}条` + '字'.repeat(len), meta: null, ts: 1 }));
+test('短对话全部原文交接', () => { const h = buildHandoff({ conv: { id: 't:1', title: 't' }, msgs: mk(6, 20) }); assert.equal(h.stats.verbatim, 6); assert.match(h.text, /第1条/); });
+test('长对话不超预算，最近的原文一定在，用户早先的话保留', () => { const h = buildHandoff({ conv: { id: 't:1', title: 't' }, msgs: mk(400, 400), budget: 30000 }); assert.ok(h.stats.tokens < 33000, String(h.stats.tokens)); assert.match(h.text, /第400条/); assert.ok(h.stats.mine > 5); assert.ok(h.stats.older > 0); });
+test('回来时只补没看过的', () => { const h = buildHandoff({ conv: { id: 't:1', title: 't' }, msgs: mk(10, 5), since: 8 }); assert.equal(h.stats.talk, 2); assert.doesNotMatch(h.text, /第8条/); assert.equal(buildHandoff({ conv: { id: 't:1' }, msgs: mk(4, 5), since: 4 }), null); });
+test('模型输出里的脚本不会执行', () => { const h = md('<img src=x onerror=alert(1)> [a](javascript:alert(1)) `<b>` ![p](https://e.com/x.png)'); assert.doesNotMatch(h, /<img|href="javascript/); assert.match(h, /&lt;img/); });
+test('排版：表格、嵌套列表、代码、粗体', () => { assert.match(md('|a|b|\n|-|-|\n|1|2|'), /<td>1<\/td>/); assert.match(md('- a\n  - b\n- c'), /<ul><li>a<ul><li>b<\/li><\/ul><\/li><li>c/); assert.match(md('1. a\n2. b'), /<ol>/); assert.match(md('```js\n1<2\n```'), /1<\/span>&lt;<span class="h-n">2/); assert.match(md('**粗** 和 `x`'), /<b>粗<\/b> 和 <code>x/); });
+test('清理系统注入的内容', () => { assert.equal(cleanClaudeUser('<system-reminder>x</system-reminder>你好'), '你好'); assert.equal(cleanClaudeUser('<command-name>/goal</command-name><command-args>写完</command-args>'), '/goal 写完'); });
+test('Codex 新旧两种记录格式', () => { assert.equal(codexItem({ type: 'AgentMessage', content: [{ text: 'a' }] }).text, 'a'); assert.equal(codexItem({ type: 'agentMessage', text: 'a' }).text, 'a'); assert.equal(codexItem({ type: 'commandExecution', command: 'ls', exitCode: 1, aggregatedOutput: 'x' }).meta.error, true); });
+test('代码高亮：不丢字、不漏转义', async () => { const { highlight } = await import('../public/hl.js'); const back = (h) => h.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+  const S = { python: '@dec\nasync def f(x: int = 0x1F) -> str:\n    """文档 <b>"""\n    return f"{x}" # 注释 "引号"\n', ts: 'const a = `x${1}`; // hi\nclass A<T> { b = /re/g; }', java: 'public static void main(String[] a) { System.out.println("你好 & <x>"); /* 未闭合', sql: "SELECT count(*) FROM t WHERE a = 'x''y' -- 备注", powershell: 'Get-ChildItem $env:PATH | ForEach-Object { "$_" }', bash: 'echo "$HOME" | grep -v x # c', json: '{"a": [1, true, "b"]}', yaml: 'key: "v" # c\n- a', css: '.a { color: #fff; --x: 1px }', html: '<div class="a" id=b>文<!-- c --><script>let x = "<b>"</script></div', 'c++': '#include <vector>\nint main() { return 0; }', unknown: '<x>' };
+  for (const [l, s] of Object.entries(S)) { const h = highlight(s, l); assert.equal(back(h), s, l); assert.doesNotMatch(h, /<(?!\/?span)/, l); } assert.match(highlight('def f(): pass', 'py'), /h-k">def<\/span> <span class="h-f">f/); });
+test('长代码折叠，无语言标记的文字自动换行', () => { assert.match(md('```py\n' + 'x=1\n'.repeat(40) + '```'), /class="code fold"/); assert.match(md('```\n一段文字\n```'), /class="code wrap"/); });
+
+test('公式、金额和变量名分得清；占位符不能逃逸进属性', () => { assert.match(md('复杂度 \\(O(1)\\) 和 $n^2$'), /katex[\s\S]*katex/); assert.doesNotMatch(md('花了 $5 和 $10，$env:PATH 与 $x'), /katex/); assert.match(md('$$\n\\frac{a}{b}\n$$'), /katex-display/); const h = md('`x" onmouseover="a` [a](%00%30%00) [b](\u00000\u0000) [c](https://e.com/`q`)'); assert.doesNotMatch(h, /(href|title)="[^"]*<|\u0000/); });
+test('行内根号完整', () => assert.doesNotMatch(md('所以 $\\sqrt{110/4}$ 对'), /<br>/));
+test('英语例句按正文排，命令仍是代码', () => { assert.match(md('说 `I am really into it.`'), /class="say"/); assert.match(md('跑 `npm run dev`'), /<code>npm run dev/); });
+test('工具记录说人话：三家格式和被截断的旧记录都能认', async () => {
+  const { toolMeta, shapeOf } = await import('../public/tool.js'); let m = toolMeta('Write', { file_path: 'C:\\a\\b.py', content: 'x = "1"\n' }); assert.equal(m.k, 'write'); assert.equal(m.code, 'x = "1"\n'); assert.equal(m.path, 'C:\\a\\b.py');
+  m = toolMeta('replace_file_content', { TargetFile: '"C:/a.md"', TargetContent: '旧', ReplacementContent: '新' }); assert.deepEqual([m.k, m.path, m.diff], ['edit', 'C:/a.md', '-旧\n+新']); assert.equal(toolMeta('run_command', { CommandLine: 'dir' }).cmd, 'dir');
+  m = shapeOf({ meta: { name: 'Write', input: '{\n "file_path": "C:\\\\x\\\\s.py",\n "content": "import os\\nprint(1)\\nfor i in ra' } }); assert.equal(m.path, 'C:\\x\\s.py'); assert.match(m.code, /^import os\nprint\(1\)\nfor/);
+  assert.deepEqual(toolMeta('update_steps', { steps: [{ status: 'done', title: '甲' }, { status: 'in_progress', title: '乙' }] }).steps.map((s) => s.status), ['completed', 'inProgress']);
+});
+test('旧对话标题跳过打招呼和自动附带的说明', async () => { const { titleFrom } = await import('../lib/util.mjs'); assert.equal(titleFrom(['你好', '帮我看看这段代码']), '帮我看看这段代码'); assert.equal(titleFrom(['/goal 读一下讲义']), '读一下讲义'); assert.equal(titleFrom(['你好']), '你好'); });
+test('标题取得短而完整', async () => { const { shortTitle } = await import('../lib/util.mjs'); assert.equal(shortTitle('<交接说明>\n一大段\n</交接说明>\n帮我改英语作文'), '帮我改英语作文'); assert.equal(shortTitle('我在写一个古风小说，主角陆青崖是修伞匠。帮我写一段 300 字左右的开头'), '我在写一个古风小说，主角陆青崖是修伞匠'); assert.ok(shortTitle('啊'.repeat(300)).length <= 24); });
+test('Claude 默认档位和官方文档一致', async () => { const { defEffort } = await import('../lib/engines/claude.mjs'); assert.deepEqual(['claude-opus-5-6', 'claude-haiku-5-5', 'claude-fable-5-1', 'claude-fable-5-2', 'claude-opus-4-7', 'claude-opus-5', 'claude-haiku-4-5-20251001'].map(defEffort), ['medium', 'medium', 'high', 'medium', 'xhigh', 'high', 'high']); });
+
+test('原生会话只取上次之后的内容；被改过时按时间取', async () => { const { Importer } = await import('../lib/importer.mjs'), m = [1, 2, 3, 4].map((ts) => ({ ts })); assert.deepEqual(Importer.fresh(m, { n: 2, ts: 2 }).map((x) => x.ts), [3, 4]); assert.deepEqual(Importer.fresh(m, { n: 9, ts: 3 }).map((x) => x.ts), [4]); assert.deepEqual(Importer.fresh(m, null), []); });
+test('能认出 Claude 桌面版正开着哪段，自己的进程不算', async () => {
+  const { holder } = await import('../lib/holders.mjs'), fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), home = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-home-')), d = path.join(home, '.claude/sessions'); fs.mkdirSync(d, { recursive: true });
+  fs.writeFileSync(path.join(d, '1.json'), JSON.stringify({ pid: process.pid, sessionId: 'a', status: 'busy', entrypoint: 'claude-desktop' })); fs.writeFileSync(path.join(d, '3.json'), JSON.stringify({ pid: process.pid, sessionId: 'c', status: 'idle', entrypoint: 'claude-desktop' })); fs.writeFileSync(path.join(d, '4.json'), JSON.stringify({ pid: process.pid, sessionId: 'd', status: 'idle', entrypoint: 'cli' })); fs.writeFileSync(path.join(d, '2.json'), JSON.stringify({ pid: 99999999, sessionId: 'b' }));
+  assert.equal(holder('claude', 'a', { home }).busy, true); assert.equal(holder('claude', 'a', { home, mine: [process.pid] }), null); assert.equal(holder('claude', 'b', { home }), null); assert.equal(holder('claude', 'c', { home }), null, '桌面版空闲不用等'); assert.equal(holder('claude', 'd', { home }).term, true); assert.equal(holder('codex', 'x', { home }), null); assert.equal(holder('agy', 'x', { home }), null);
+});
+
+test('复制出来是干净文字：去掉排版符号，序号、代码和公式原文都在', async () => {
+  const { plain } = await import('../public/md.js'); const t = plain('## 小结\n\n1. **最好**的是 `x_i`\n2. 看[官网](https://a.com)\n\n- *轻*一点\n\n```python\na = "**不动**"\n```\n\n| 名 | 分 |\n|---|---|\n| 甲 | 9 |\n\n标准差 $\\sigma$，2 * 3 * 4');
+  assert.equal(t, '小结\n\n1. 最好的是 x_i\n2. 看官网（https://a.com）\n\n- 轻一点\n\na = "**不动**"\n\n名\t分\n甲\t9\n\n标准差 $\\sigma$，2 * 3 * 4');
+});
+test('语音人名按读音纠正：词表和对话里的写法都认，普通词语不误伤', async () => {
+  const { fixer, namesFrom, terms } = await import('../public/names.js'), f = fixer(terms('陆青崖（主角）\n听雨\n李想\n周砚'));
+  assert.equal(f('呃，我在想啊，入轻崖，他回到修伞铺的时候'), '呃，我在想啊，陆青崖，他回到修伞铺的时候'); assert.equal(f('恶入清崖，他回来了'), '恶陆青崖，他回来了'); assert.equal(f('路清涯的伞'), '陆青崖的伞');
+  assert.equal(f('还有Claude coat里面那个窗口'), '还有Claude Code里面那个窗口'); assert.equal(f('用 cloud code 和 anygravity 写'), '用 Claude Code 和 Antigravity 写'); assert.equal(f('两边 codes 不一样'), '两边 codes 不一样');
+  for (const t of ['他的理想很远大', '我觉得这个开头节奏有点慢，你帮我看一下', '今天天气不错，我们去吃饭吧', 'I think the code is fine']) assert.equal(f(t), t);
+  const N = namesFrom(['沈砚秋推开门。沈砚秋没有说话。', '他看着沈砚秋的背影，沈砚秋走了。我们的时候都是这样']); assert.ok(N.includes('沈砚秋'), N.join()); assert.equal(fixer([], N)('神彦秋走了'), '沈砚秋走了');
+});
+test('命令翻成人话；认不出的照旧显示原命令', async () => {
+  const { brief } = await import('../public/tool.js');
+  assert.equal(brief('Get-ChildItem -Force; if (Test-Path .git) { Write-Host "--- GIT STATUS ---"; git status --short; git log -n 10 --oneline }'), '查看文件夹、查看 git 记录');
+  assert.equal(brief('Get-ChildItem -Path "C:\\a\\brain" | Sort-Object X; Write-Host "--- RECENT CLAUDE SESSIONS ---"; Get-ChildItem -Path "C:\\b\\projects"'), '查看文件夹 brain、查看文件夹 projects'); assert.equal(brief('cat 设定.md | head -5'), '读取 设定.md'); assert.equal(brief('sed -n 1,20p lib/hub.mjs'), '读取 hub.mjs');
+  assert.equal(brief('cd x && npm test'), '跑测试'); assert.equal(brief('python main.py --a 1'), '运行 main.py'); assert.equal(brief('Remove-Item "C:\\t\\old.txt" -Force'), '删除 old.txt'); assert.equal(brief('foobar --x'), ''); assert.equal(brief(''), '');
+});
+
+test('操作摘要说人话：看了什么、改了什么；中途试错不提，最后没成才说', async () => {
+  const { story, past, shapeOf } = await import('../public/tool.js'), R = (k, o = {}) => ({ meta: { k, name: k, ...o } });
+  assert.equal(story([R('read', { path: 'C:/a/app.js' }), R('read', { path: 'C:/a/app.js' }), R('read', { path: 'C:/a/hub.mjs' })]), '看了 app.js 和 hub.mjs');
+  assert.equal(story([R('read', { path: 'a.js' }), R('read', { path: 'b.js' }), R('read', { path: 'c.js' }), R('run', { cmd: 'npm test', error: true }), R('edit', { path: 'x/c.js' }), R('run', { cmd: 'npm test' })]), '看了 a.js 和 b.js，改了 c.js，跑了测试');
+  assert.equal(story([R('run', { cmd: 'foo' }), R('run', { cmd: 'bar', error: true })]), '跑了段代码，最后一步没成'); assert.equal(story([R('run', { cmd: 'cat 设定.md' })]), '看了 设定.md');
+  assert.equal(story([R('web', { q: '雅思口语' })]), '搜了“雅思口语”'); assert.equal(story([R('web'), R('web')]), '上网查了资料'); assert.equal(story([R('other', { name: 'other' })]), '准备了一下'); assert.equal(story([R('other', { name: 'cua_repl·js' })]), '操作了电脑');
+  assert.equal(story([R('edit', { diff: '▍update C:/a/x.py\n+1\n▍add C:/a/y.py\n+2' })]), '改了 x.py 和 y.py'); assert.equal(past('查看文件夹 brain、运行 a.py'), '翻了文件夹 brain，运行了 a.py');
+  assert.equal(story([R('run', { cmd: 'x', raw: '{"description":"查日志。"}' }), R('run', { cmd: 'y', raw: '{"toolSummary":"Check port"}' }), R('edit', { path: 'a.js' })]), '查日志，Check port，改了 a.js'); assert.equal(story([R('run', { cmd: "rg -n x 设定.md | head\npython3 - <<P" })]), '查了 设定.md');
+  assert.equal(shapeOf({ meta: { k: 'other', name: 'run_command', raw: '{"CommandLine":"npm test"}' } }).cmd, 'npm test');
+});
+
+test('Claude 的进度说明挂在紧跟着的那一步上，行数不变；普通思考仍然不显示', async () => {
+  const { parseClaude } = await import('../lib/parsers.mjs'), fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'say-')), 'a.jsonl');
+  const A = (id, b, o = {}) => ({ type: 'assistant', timestamp: '2026-12-27T00:00:00Z', message: { id, model: 'claude-x', content: [b] }, ...o }), T = (id, n) => A(id, { type: 'tool_use', id: id + n, name: 'Bash', input: { command: 'x' } });
+  fs.writeFileSync(f, [{ type: 'user', timestamp: '2026-12-27T00:00:00Z', message: { content: '做' } }, A('1', { type: 'thinking', thinking: '找到原因了。' }, { thinkingDisplay: 'updates' }), T('1', 'a'), T('1', 'b'), A('2', { type: 'thinking', thinking: 'secret' }), T('2', 'a')].map((x) => JSON.stringify(x)).join('\n'));
+  const r = await parseClaude(f), t = r.msgs.filter((m) => m.role === 'tool'); assert.equal(r.msgs.length, 4); assert.deepEqual(t.map((m) => m.meta.say), ['找到原因了。', undefined, undefined]);
+});
+
+test('外部工具：开关管得住，GPT 的确认按权限来，名字认得出', async () => {
+  const { toolServers } = await import('../lib/tools.mjs'), { Codex } = await import('../lib/engines/codex.mjs'), { cleanConfig } = await import('../lib/util.mjs'), { kindOf } = await import('../public/tool.js');
+  assert.deepEqual(toolServers({ tools: { browser: false, desk: false } }), {}); assert.deepEqual(toolServers({}), {}); const on = toolServers({ tools: { browser: true, desk: true } }); for (const v of Object.values(on)) assert.ok(v.command && Array.isArray(v.args)); if (on.browser) assert.ok(on.browser.args.includes('--headless'), '不能弹窗');
+  const c = new Codex({ bin: 'x', config: () => ({ autoCompact: { codex: 0 }, tools: { desk: true } }) }); if (on.desk) { assert.equal(c.cfg('full')['mcp_servers.desk'].default_tools_approval_mode, 'approve'); assert.equal(c.cfg('edit')['mcp_servers.desk'].default_tools_approval_mode, 'writes'); assert.equal(c.cfg('ask')['mcp_servers.desk'].default_tools_approval_mode, 'prompt'); } assert.equal(c.cfg('none')['mcp_servers.desk'], undefined, '听写和起标题不带工具');
+  const got = [], sent = []; c.threads.set('t', { emit: (e) => got.push(e) }); c.send = (o) => sent.push(o); const rq = (id, meta) => c.serverReq({ id, method: 'mcpServer/elicitation/request' }, { threadId: 't', serverName: 'desk', mode: 'form', message: 'm', _meta: meta }, c.threads.get('t'));
+  rq(1, null); assert.equal(sent[0].result.action, 'decline'); rq(2, { codex_approval_kind: 'mcp_tool_call', persist: ['session'], tool_params: { x: 1 } }); assert.equal(got[0].title, '操作电脑'); assert.equal(got[0].session, true); c.answer(got[0].id, { allow: true, always: true }); assert.deepEqual(sent[1].result, { action: 'accept', content: {}, _meta: { persist: 'session' } });
+  assert.deepEqual(cleanConfig({ tools: { desk: false, chrome: 'x', z: true } }).tools, { desk: false }); assert.equal(kindOf('mcp__desk__click'), 'pc'); assert.equal(kindOf('desk·click'), 'pc'); assert.equal(kindOf('mcp__browser__browser_click'), 'browser'); assert.equal(kindOf('mcp__claude-in-chrome__navigate'), 'browser');
+});

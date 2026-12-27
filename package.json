@@ -1,0 +1,4 @@
+{ "name": "switchboard", "version": "0.1.0", "private": true, "type": "module",
+  "description": "一个本地界面，底层分别调用官方原版的 Claude Code、Codex、Antigravity",
+  "engines": { "node": ">=22.15" },
+  "scripts": { "start": "node --disable-warning=ExperimentalWarning server.mjs", "test": "node --disable-warning=ExperimentalWarning --test test/claude.test.mjs test/unit.test.mjs test/hub.test.mjs" } }
