@@ -6,6 +6,8 @@
 >
 > 翻译过来就是：**全功能通用型自动机关。**
 
+<p align="center"><a href="https://github.com/Strelitzia573/fagio/releases/tag/film"><img src="docs/film.jpg" width="720" alt="介绍片：三家 AI，一个窗口"></a><br><sub>▶ 54 秒介绍片，桑多涅原声。点封面去下载观看</sub></p>
+
 ## 这是什么
 
 桌面上开着 Claude Code、Codex、Antigravity 三个窗口，问一句话要先想“该去哪边问”——太不优雅了。
