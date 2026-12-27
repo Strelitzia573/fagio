@@ -6,7 +6,7 @@
 >
 > 翻译过来就是：**全功能通用型自动机关。**
 
-<p align="center"><a href="https://github.com/Strelitzia573/fagio/releases/tag/film"><img src="docs/film.jpg" width="720" alt="介绍片：三家 AI，一个窗口"></a><br><sub>▶ 54 秒介绍片，桑多涅原声。点封面去下载观看</sub></p>
+<p align="center"><img src="docs/film.jpg" width="720" alt="介绍片：三家 AI，一个窗口"><br><sub>54 秒介绍片，桑多涅原声。即将在哔哩哔哩发布</sub></p>
 
 ## 这是什么
 
