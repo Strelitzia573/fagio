@@ -129,7 +129,7 @@ function giveBack(key, text, imgs = []) {
   const i = $('#in'); if (i && dkey() === key && S.page === 'chat' && !S.edit) { i.value = [i.value, text].filter(Boolean).join('\n'); S.pics = [...S.pics, ...imgs]; saveDraft(key, i.value, S.pics); pics(); i.focus(); i.oninput(); return true; }
   const d = draftOf(key); saveDraft(key, [d.t, text].filter(Boolean).join('\n'), [...d.p, ...imgs]); return false;
 }
-const keep = () => { $('#tip').hidden = true; if (R) closeVoice(R); closeQ('stash'); const i = $('#in'); if (S.edit) stash(); else if (i) saveDraft(dkey(), i.value, S.pics); S.vo = null; at = null; const B = $('#at'); if (B) B.hidden = true; };
+const keep = () => { $('#tip').hidden = true; if (R) closeVoice(R); closeQ('add'); const i = $('#in'); if (S.edit) stash(); else if (i) saveDraft(dkey(), i.value, S.pics); S.vo = null; at = null; const B = $('#at'); if (B) B.hidden = true; };
 /** 同名文件夹不能混在一起，规则和词表按完整路径存。和服务端 projKey 一致。 */
 const projKey = (p, cwd) => { const w = String(cwd || '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase(); return p && w && w.split('/').pop() === p.toLowerCase() ? '@' + w : p || ''; };
 function go(p) { keep(); token(); closeDrawer(); S.page = p; draw(); }
@@ -317,8 +317,8 @@ V.onclick = safe(async (e) => {
 const HINT = '说点什么…', GOAL = '想达成什么目标？';
 function dock() {
   const D = $('#dock'); if (S.page !== 'chat') { D.innerHTML = ''; return; }
-  D.innerHTML = `<div><button id="down" title="回到底部" hidden>${IC.down}</button><div id="notes"></div><div id="at" hidden></div><div class="box"><div id="pics" class="pics" hidden></div><div class="ed"><div id="ghost" class="ghost" hidden></div><textarea id="in" rows="1" writingsuggestions="false" placeholder="${S.goal ? GOAL : HINT}"></textarea></div><div class="ctl" id="ctl"></div></div></div>`;
-  const i = $('#in'); i.value = draftOf(dkey()).t; S.pics = [...draftOf(dkey()).p]; const size = () => { i.style.height = 'auto'; i.style.height = i.scrollHeight + 'px'; const has = !!i.value.trim() || S.pics.length > 0, g = $('.go[data-c="send"], .go[data-c="stop"]'); if (S.d?.live.busy && (!!$('.go.stop2') !== has)) return ctl(); if (g?.dataset.c === 'send') g.disabled = !has; }; let st; i.oninput = () => { size(); mention(); clearTimeout(st); const k = dkey(); const ed = S.edit?.seq; st = setTimeout(() => { if (dkey() !== k || $('#in') !== i || S.edit?.seq !== ed) return; if (ed) saveDraft(ekey(), i.value === S.edit.t ? '' : i.value, S.pics); else saveDraft(k, i.value); }, 400); };
+  D.innerHTML = `<div><button id="down" title="回到底部" hidden>${IC.down}</button><div id="notes"></div><div id="at" hidden></div><div class="box"><div id="cm" hidden></div><div id="pics" class="pics" hidden></div><div class="ed"><div id="ghost" class="ghost" hidden></div><textarea id="in" rows="1" writingsuggestions="false" placeholder="${S.goal ? GOAL : HINT}"></textarea></div><div class="ctl" id="ctl"></div></div></div>`;
+  const i = $('#in'); i.value = draftOf(dkey()).t; S.pics = [...draftOf(dkey()).p]; const size = () => { i.style.height = 'auto'; i.style.height = i.scrollHeight + 'px'; const has = !!i.value.trim() || S.pics.length > 0 || marks().length > 0, g = $('.go[data-c="send"], .go[data-c="stop"]'); if (S.d?.live.busy && (!!$('.go.stop2') !== has)) return ctl(); if (g?.dataset.c === 'send') g.disabled = !has; }; let st; i.oninput = () => { size(); mention(); clearTimeout(st); const k = dkey(); const ed = S.edit?.seq; st = setTimeout(() => { if (dkey() !== k || $('#in') !== i || S.edit?.seq !== ed) return; if (ed) saveDraft(ekey(), i.value === S.edit.t ? '' : i.value, S.pics); else saveDraft(k, i.value); }, 400); };
   i._size = size; i.onscroll = () => { $('#ghost').scrollTop = i.scrollTop; };
   i.onkeydown = (e) => { if (R && !R.q && !e.ctrlKey && !e.metaKey && (e.key.length === 1 || ['Backspace', 'Delete', 'Process'].includes(e.key))) closeVoice(R);        // 说着说着动手打字，就停下来让你改
     if (at && mentionKey(e)) return; if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); send(); } };
@@ -327,7 +327,7 @@ function dock() {
   $('#down').onclick = () => bottom(true); ctl(); pics(); notes(); size();
 }
 function ctl() {
-  const C = $('#ctl'), k = S.pick; if (!C || !k) return; const busy = S.d?.live.busy, has = !!($('#in')?.value.trim() || S.pics.length);
+  const C = $('#ctl'), k = S.pick; if (!C || !k) return; const busy = S.d?.live.busy, has = !!($('#in')?.value.trim() || S.pics.length || marks().length);
   const mic = S.voice === 'start' ? '<span class="chip"><i class="spin"></i></span>' : S.hear ? '<span class="chip"><i class="spin"></i>Transcribing…</span>' : `<button class="ic" data-c="mic" title="听写 (Ctrl+M)">${IC.mic}</button>`;
   const actBtn = busy && !has ? `<button class="go" data-c="stop" title="停止 (Esc)">${IC.stop}</button>` : `${busy ? `<button class="go stop2" data-c="stop" title="停止 (Esc)">${IC.stop}</button>` : ''}<button class="go" data-c="send" title="${busy ? '稍后发送' : '发送'}" ${has ? '' : 'disabled'}>${IC.up}</button>`;
   if (S.voice === 'rec') { C.innerHTML = `<button class="ic" data-c="nomic" title="取消">${IC.x}</button><canvas id="wv" class="wv"></canvas><time id="rt" class="rt">0:00</time><button class="chip dev" data-c="vdev" title="换麦克风">${IC.mic}<span>${esc(R?.dev || '')}</span></button><button class="chip" data-c="vlang" title="换识别语言">${localStorage.vlang === 'en-US' ? 'English' : '中文'}</button><button class="chip on" data-c="mic" title="完成 (Esc)">${IC.check}说完了</button><button class="go" data-c="send" title="发送 (Enter)">${IC.up}</button>`; return; }
@@ -365,7 +365,7 @@ function modelMenu(b) {
 }
 async function handoff() { S.hand = null; const id = S.id; if (S.d && !S.edit && S.d.msgs.length && S.pick.provider !== S.d.conv.area) { const p = S.pick.provider, r = await api(`/api/handoff?id=${encodeURIComponent(id)}&provider=${p}`); if (S.id !== id || S.pick.provider !== p) return; S.hand = r.none ? { native: true } : r; } if (S.page === 'chat') top(); notes(); }
 function notes() {
-  const N = $('#notes'); if (!N) return; let h = ''; const g = S.d?.conv.goal, k = S.hand, v = S.vo, vf = S.vfail;
+  const N = $('#notes'); if (!N) return; cards(); let h = ''; const g = S.d?.conv.goal, k = S.hand, v = S.vo, vf = S.vfail;
   if (S.d?.missing) h += `<div class="note wrap warn"><span>文件夹已移动：${esc(S.d.missing)}</span><button class="lk" data-n="dir">重新选择</button></div>`;
   if (S.inst && !HOST && !S.d && !localStorage.noinst) h += `<div class="note wrap">${IC.out}<span>安装 Fagio，获得完整窗口。</span><button class="lk" data-n="inst">安装</button><button class="lk" data-n="noinst">以后</button></div>`;
   if (S.late) h += `<div class="note wrap"><span>正在查看较早的消息</span><button class="lk" data-n="latest">回到最新</button></div>`;
@@ -391,20 +391,18 @@ function notes() {
 function pics() { const B = $('#pics'); if (!B) return; B.hidden = !S.pics.length; B.innerHTML = S.pics.map((n, i) => `<div><img src="/up/${esc(n)}" alt="待发送的图片"><button data-i="${i}" title="去掉">×</button></div>`).join(''); B.onclick = (e) => { if (e.target.dataset.i) { S.pics.splice(+e.target.dataset.i, 1); pics(); ctl(); } }; }
 const addPics = safe(async (fs) => { const key = dkey(), ed = S.edit?.seq, ok = () => dkey() === key && S.edit?.seq === ed && S.page === 'chat'; for (const f of fs) { if (!/^image\/(png|jpeg|webp|gif)$/.test(f.type)) { toast('仅支持图片'); continue; } const r = await fetch('/api/upload', { method: 'POST', headers: { 'content-type': f.type, 'x-switchboard': '1' }, body: f }), j = await r.json(); if (!r.ok) throw new Error(j.error); if (!ok()) return toast('图片未添加'); S.pics.push(j.name); if (!ed) saveDraft(key, $('#in').value, S.pics); pics(); ctl(); } });
 let sending = false;
-const send = safe(async (say) => {
-  if (R && !R.q) await endVoice(R, true);        // 正说着就按发送：收完最后半句直接发
-  const i = $('#in'), text = say ?? i.value.trim(), k = S.pick; if (text.includes(HOLE)) return toast('正在听写…'); if ((!text && (say != null || !S.pics.length)) || sending) return; const inf = S.info[k.provider];
+const send = safe(async () => {
+  if (R) await endVoice(R, true); closeQ('add');        // 正说着就按发送：收完最后半句直接发
+  const i = $('#in'), typed = i.value.trim(), ms = marks(), text = [...ms.map((m) => quote(m.text, m.say).trimEnd()), typed].filter(Boolean).join('\n\n'), k = S.pick; if (text.includes(HOLE)) return toast('正在听写…'); if ((!text && !S.pics.length) || sending) return; const inf = S.info[k.provider];
   if (!inf?.installed || !inf.login) { toast(`${LABEL[k.provider]} 还没${inf?.installed ? '登录' : '安装'}，请前往设置`); return; }
-  const from = S.id, key = dkey(), edit = say == null ? S.edit?.seq : undefined, here = () => S.id === from && dkey() === key && S.page === 'chat', goal = say == null && S.goal, hand = S.hand, shots = say == null ? [...S.pics] : []; sending = true; $('.go[data-c="send"]')?.setAttribute('disabled', '');
+  const from = S.id, key = dkey(), edit = S.edit?.seq, here = () => S.id === from && dkey() === key && S.page === 'chat', goal = S.goal, hand = S.hand, shots = [...S.pics]; sending = true; $('.go[data-c="send"]')?.setAttribute('disabled', '');
   try {
     const r = await api('/api/send', { conv: from, ...(from ? {} : { fresh: S.new }), provider: k.provider, model: k.model === 'default' ? '' : k.model, effort: effOf(k), perm: k.perm, text: text || '看一下图片', images: shots, goal, ...(edit ? { edit } : {}), ...(hand?.edited && !edit ? { handoff: hand.text } : {}) });
     // 走到这里，这句话已经存好了，才清空输入框
-    if (say == null) { saveDraft(edit ? ekey(edit, key) : key, '', []); S.vo = null; } if (slot.key === key) slot.key = r.conv; localStorage.recent = JSON.stringify([{ p: k.provider, m: k.model }, ...stored('recent', []).filter((x) => x.p !== k.provider || x.m !== k.model)].slice(0, 6));
+    saveDraft(edit ? ekey(edit, key) : key, '', []); S.vo = null; if (ms.length) setMarks(from, marks(from).filter((m) => !ms.some((o) => o.n === m.n))); if (slot.key === key) slot.key = r.conv; localStorage.recent = JSON.stringify([{ p: k.provider, m: k.model }, ...stored('recent', []).filter((x) => x.p !== k.provider || x.m !== k.model)].slice(0, 6));
     S.cfg.defaults = { ...S.cfg.defaults, provider: k.provider, models: { ...S.cfg.defaults.models, [k.provider]: k.model }, efforts: { ...S.cfg.defaults.efforts, [k.provider]: k.effort } }; safe(api)('/api/config', { defaults: S.cfg.defaults });
-    refresh(); if (!here()) return true;
-    // 从选中的小窗发的：底下输入框里没写完的字和图都不动
-    if (say != null) { closeQ('sent'); S.hand = null; stick = true; if (r.conv !== from || S.late) { if (r.conv !== from) { const t = $('#in').value, ps = [...S.pics]; saveDraft(key, '', []); saveDraft(r.conv, t, ps); } await open(r.conv, 0, { skipKeep: r.conv !== from }); S.pick = { ...k }; dock(); } else notes(); bottom(true); return true; }
-    const i2 = $('#in'), rest = i2.value.trim() === text ? '' : i2.value; i2.value = ''; S.pics = S.pics.filter((x) => !shots.includes(x)); S.edit = null; S.hand = null; S.goal = false; stick = true;
+    refresh(); if (!here()) return;
+    const i2 = $('#in'), rest = i2.value.trim() === typed ? '' : i2.value; i2.value = ''; S.pics = S.pics.filter((x) => !shots.includes(x)); S.edit = null; S.hand = null; S.goal = false; stick = true;
     if (r.conv !== from || edit || S.late) { if (rest && !edit) saveDraft(r.conv, rest); await open(r.conv, 0, { skipKeep: !!edit }); S.pick = { ...k }; } else saveDraft(key, rest, S.pics); dock(); bottom(true); $('#in')?.focus();
   } finally { sending = false; if (here()) ctl(); }
 });
@@ -474,7 +472,7 @@ async function refine(x, s) {
 }
 /** 已经停下来了：把输入框里这一段换成改准的字。你改过或发走了就不动。 */
 function settle(x, s, out) {
-  if (s.shown == null || s.shown === out) return; const q = x.q && Q === x.q ? Q : null, i = tin(q), here = q || i && dkey() === x.sl.key && S.page === 'chat' && S.edit?.seq === x.ed;
+  if (s.shown == null || s.shown === out) return; if (x.q?.kept) { const l = marks(x.q.id), m = l.find((o) => o.n === x.q.kept); if (m?.say.includes(s.shown)) { m.say = m.say.replace(s.shown, () => out).trim(); setMarks(x.q.id, l); s.shown = out; return; } } const q = x.q && Q === x.q ? Q : null, i = tin(q), here = q || i && dkey() === x.sl.key && S.page === 'chat' && S.edit?.seq === x.ed;
   if (here) { const at = i.value.indexOf(s.shown); if (at < 0) return; const p = i.selectionStart, end = at + s.shown.length; i.setRangeText(out, at, end, 'preserve'); if (p >= end) i.selectionStart = i.selectionEnd = p + out.length - s.shown.length; i.oninput(); }
   else if (!x.ed) { const d = draftOf(x.sl.key); if (!d.t.includes(s.shown)) return; saveDraft(x.sl.key, d.t.replace(s.shown, () => out), d.p); }
   s.shown = out;
@@ -524,47 +522,51 @@ function wave(x) {
 }
 function wav(f) { const b = new ArrayBuffer(44 + f.length * 2), v = new DataView(b), t = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0))); t(0, 'RIFF'); v.setUint32(4, 36 + f.length * 2, true); t(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); t(36, 'data'); v.setUint32(40, f.length * 2, true); for (let i = 0; i < f.length; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, f[i])) * 32767, true); return b; }
 
-/* ── 选中一段，接着这段说 ── */
-const HL = window.Highlight && CSS.highlights, selBar = $('#sel'), qa = $('#qa'); let picked = null, down = false;
+/* ── 选中一段写评论，攒在底下输入框里，一起发 ── */
+const HL = window.Highlight && CSS.highlights, qa = $('#qa'), spots = new Map(); let down = false;
+/** 每个对话攒着的评论 [{ n, text, say }]，关掉再开也在。改旧消息时不带。 */
+function marks(id = S.id) { return id && !(S.edit && id === S.id) ? stored('marks', {})[id] || [] : []; }
+function setMarks(id, l) { const all = stored('marks', {}); if (l.length) all[id] = l; else delete all[id]; localStorage.marks = JSON.stringify(all); if (id === S.id && S.page === 'chat') { cards(); $('#in')?._size?.(); } }
+function cards() {
+  const C = $('#cm'); if (!C) return; const l = marks(); C.hidden = !l.length; C.innerHTML = l.map((m) => `<div data-n="${m.n}"><button class="b" title="修改"><q>${esc(m.text)}</q>${m.say ? `<span>${esc(m.say)}</span>` : ''}</button><button class="ic" data-rm="1" title="去掉">${IC.x}</button></div>`).join('');
+  for (const n of spots.keys()) if (!l.some((m) => m.n === n)) spots.delete(n); if (spots.size) HL?.set('noted', new Highlight(...spots.values())); else HL?.delete('noted');
+  C.onclick = (e) => { const d = e.target.closest('[data-n]'), m = d && marks().find((o) => o.n === +d.dataset.n); if (!m) return; if (e.target.closest('[data-rm]')) { if (Q?.n === m.n) closeQ(); return setMarks(S.id, marks().filter((o) => o.n !== m.n)); } closeQ('add'); openQ({ id: S.id, text: m.text, say: m.say, n: m.n }, d.isConnected ? d : $(`#cm [data-n="${m.n}"]`)); };
+}
 function pickSel() {
-  const s = getSelection(); if (S.page !== 'chat' || !S.d || Q || !s.rangeCount || s.isCollapsed) return null; const g = s.getRangeAt(0), el = (n) => n.nodeType === 1 ? n : n.parentElement;
+  const s = getSelection(); if (S.page !== 'chat' || !S.d || S.edit || !s.rangeCount || s.isCollapsed) return null; const g = s.getRangeAt(0), el = (n) => n.nodeType === 1 ? n : n.parentElement;
   if (!V.contains(g.commonAncestorContainer) || !el(g.startContainer).closest('.a, .u > div:not(.ma)')) return null; const text = s.toString().replace(/\n{3,}/g, '\n\n').trim(); return text ? { id: S.id, text, range: g.cloneRange() } : null;
 }
-const rectOf = (g) => { const l = [...g.getClientRects()].filter((r) => r.width > 1); return { a: l[0] || g.getBoundingClientRect(), b: l.at(-1) || g.getBoundingClientRect() }; };
-function showSel() {
-  picked = pickSel(); if (!picked) { selBar.hidden = true; return; }
-  selBar.innerHTML = `<button data-q="ask">追问</button><button data-q="mic" title="直接说">${IC.mic}</button><button data-q="put" title="放进输入框">引用</button>`; selBar.hidden = false;
-  const { a, b } = rectOf(picked.range), v = V.getBoundingClientRect(), h = selBar.offsetHeight; let y = a.top - h - 8; if (y < v.top + 4) y = b.bottom + 8; if (y > v.bottom - h - 4) y = v.top + 12;
-  selBar.style.top = y + 'px'; selBar.style.left = Math.max(v.left + 8, Math.min(a.left, innerWidth - selBar.offsetWidth - 12)) + 'px';
-}
-V.addEventListener('pointerdown', () => { down = true; selBar.hidden = true; }); addEventListener('pointerup', () => { if (down) { down = false; setTimeout(showSel); } }); addEventListener('pointercancel', () => { down = false; });
-document.addEventListener('selectionchange', () => { if (!down && getSelection().isCollapsed) selBar.hidden = true; }); V.addEventListener('scroll', () => { selBar.hidden = true; });
-selBar.onmousedown = (e) => e.preventDefault();
-selBar.onclick = (e) => {
-  const c = e.target.closest('[data-q]')?.dataset.q, p = picked; if (!c || !p || p.id !== S.id) return; selBar.hidden = true;
-  if (c === 'put') { if (R && !R.q) closeVoice(R); const i = $('#in'), t = i.value.trimEnd(); i.value = (t ? t + '\n\n' : '') + quote(p.text); getSelection().removeAllRanges(); i.focus(); i.selectionStart = i.selectionEnd = i.value.length; i.oninput(); i.scrollTop = i.scrollHeight; return; }
-  openQ(p); if (c === 'mic') mic(false, Q);
-};
-function openQ(p) {
-  Q = { ...p, voice: null }; qa.innerHTML = `<div class="qq"><span>${esc(p.text)}</span><button class="ic" data-q="x" title="关闭 (Esc)">${IC.x}</button></div><div class="ed"><div id="qg" class="ghost" hidden></div><textarea id="qi" rows="1" writingsuggestions="false" placeholder="对 ${LABEL[S.pick.provider]} 说…"></textarea></div><div class="ctl" id="qc"></div>`; qa.hidden = false; HL?.set('ask', new Highlight(p.range));
-  const i = $('#qi'), v = V.getBoundingClientRect(), { a, b } = rectOf(p.range), up = b.bottom + 190 > innerHeight && a.top - v.top > 190; qa.style.left = Math.max(v.left + 12, Math.min(a.left - 12, innerWidth - qa.offsetWidth - 14)) + 'px';
-  qa.style.top = up ? '' : Math.max(v.top + 8, Math.min(b.bottom + 8, innerHeight - 330)) + 'px'; qa.style.bottom = up ? innerHeight - Math.min(a.top, innerHeight - 20) + 8 + 'px' : '';
-  i._size = () => { i.style.height = 'auto'; i.style.height = i.scrollHeight + 'px'; const g = $('#qc .go'); if (g) g.disabled = Q?.voice !== 'rec' && !i.value.trim(); }; i.oninput = i._size; i.onscroll = () => { $('#qg').scrollTop = i.scrollTop; };
-  i.onkeydown = (e) => { if (R?.q && !e.ctrlKey && !e.metaKey && (e.key.length === 1 || ['Backspace', 'Delete', 'Process'].includes(e.key))) closeVoice(R); if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); askSend(); } };
-  if (S.qkeep?.id === p.id && S.qkeep.text === p.text) i.value = S.qkeep.say; S.qkeep = null; qctl(); i._size(); i.focus();
+V.addEventListener('pointerdown', (e) => {
+  if (e.button === 2 && Q?.range && [...Q.range.getClientRects()].some((r) => e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom)) { const g = Q.range; closeQ('add'); const s = getSelection(); s.removeAllRanges(); s.addRange(g); return; }
+  down = e.button === 0;
+});
+addEventListener('pointerup', () => { if (!down) return; down = false; setTimeout(() => { const p = pickSel(); if (!p) return; closeQ('add'); openQ(p); }); }); addEventListener('pointercancel', () => { down = false; });
+/** 选中就出来的小输入框：打字或说话，发送就攒到底下。at：改已有的那条时，贴着它出现。 */
+function openQ(p, at) {
+  Q = { ...p, voice: null }; qa.innerHTML = `<div class="ed"><div id="qg" class="ghost" hidden></div><textarea id="qi" rows="1" writingsuggestions="false" placeholder="评论…"></textarea></div><div class="ctl" id="qc"></div>`; qa.hidden = false; if (p.range) HL?.set('ask', new Highlight(p.range));
+  const i = $('#qi'), v = V.getBoundingClientRect(), l = at ? [at.getBoundingClientRect()] : [...p.range.getClientRects()].filter((r) => r.width > 1), a = l[0] || v, b = l.at(-1) || v, up = !!at || b.bottom + 120 > v.bottom && a.top - v.top > 70;
+  qa.style.left = Math.max(v.left + 12, Math.min(a.left - 8, innerWidth - qa.offsetWidth - 14)) + 'px'; qa.style.top = up ? '' : Math.max(v.top + 8, Math.min(b.bottom + 8, v.bottom - 60)) + 'px'; qa.style.bottom = up ? Math.max(12, innerHeight - a.top + 8) + 'px' : '';
+  i._size = () => { i.style.height = 'auto'; i.style.height = i.scrollHeight + 'px'; }; i.oninput = i._size; i.onscroll = () => { $('#qg').scrollTop = i.scrollTop; };
+  i.onkeydown = (e) => {
+    if (R?.q && !e.ctrlKey && !e.metaKey && (e.key.length === 1 || ['Backspace', 'Delete', 'Process'].includes(e.key))) closeVoice(R); if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); addMark(); }
+    // 只是想复制刚选的那段，也照样能复制
+    if (e.ctrlKey && e.key.toLowerCase() === 'c' && i.selectionStart === i.selectionEnd) { e.preventDefault(); navigator.clipboard.writeText(p.text).then(() => toast('已复制')); }
+  };
+  i.value = p.say || (S.qkeep?.id === p.id && S.qkeep.text === p.text ? S.qkeep.say : ''); S.qkeep = null; qctl(); i.focus({ preventScroll: true }); i.selectionStart = i.selectionEnd = i.value.length;
 }
 function qctl() {
-  const C = $('#qc'); if (!C || !Q) return; const go = `<button class="go" data-q="send" title="发送 (Enter)">${IC.up}</button>`;
-  C.innerHTML = Q.voice === 'rec' ? `<button class="ic" data-q="nomic" title="取消">${IC.x}</button><canvas id="qwv" class="wv"></canvas><time id="qrt" class="rt">0:00</time><button class="chip on" data-q="mic" title="完成 (Esc)">${IC.check}说完了</button>${go}` : `<span class="sp"></span>${Q.voice === 'start' ? '<span class="chip"><i class="spin"></i></span>' : `<button class="ic" data-q="mic" title="听写 (Ctrl+M)">${IC.mic}</button>`}${go}`; $('#qi')._size?.();
+  const C = $('#qc'); if (!C || !Q) return; const rec = Q.voice === 'rec';
+  C.innerHTML = `${rec ? '<canvas id="qwv" class="wv"></canvas><time id="qrt" class="rt">0:00</time>' : ''}${Q.voice === 'start' ? '<span class="ic"><i class="spin"></i></span>' : `<button class="ic${rec ? ' on' : ''}" data-q="mic" title="${rec ? '说完了 (Esc)' : '听写 (Ctrl+M)'}">${rec ? IC.check : IC.mic}</button>`}<button class="go" data-q="add" title="加到输入框 (Enter)">${IC.up}</button>`; qa.classList.toggle('rec', rec); $('#qi')._size?.();
 }
-/** 关小窗。切走对话时没发的字放回底下输入框；自己点关的先记着，再选同一段还在。 */
+/** 关小框。add：写了字就攒下来；不带参数是自己按 Esc 关的，先记着，再选同一段还在。 */
 function closeQ(how) {
-  selBar.hidden = true; if (!Q) return; const q = Q; if (R?.q === q) closeVoice(R); const say = $('#qi')?.value.trim() || ''; Q = null; qa.hidden = true; qa.innerHTML = ''; HL?.delete('ask'); if (!say || how === 'sent') return;
-  if (how !== 'stash') { S.qkeep = { id: q.id, text: q.text, say }; return; } const t = quote(q.text, say), i = $('#in'); if (S.edit || !i) { const d = draftOf(q.id); saveDraft(q.id, [d.t, t].filter(Boolean).join('\n\n'), d.p); } else i.value = [i.value.trimEnd(), t].filter(Boolean).join('\n\n');
+  if (!Q) return; const q = Q; if (R?.q === q) closeVoice(R); const say = $('#qi')?.value.trim() || ''; Q = null; qa.hidden = true; qa.innerHTML = ''; HL?.delete('ask');
+  if (how === 'add' && say && say !== q.say || how === 'must') { const l = stored('marks', {})[q.id] || [], m = l.find((o) => o.n === q.n); q.kept = m ? m.n : Date.now() + Math.random(); if (m) m.say = say; else { l.push({ n: q.kept, text: q.text, say }); if (q.range) spots.set(q.kept, q.range); } setMarks(q.id, l); }
+  else if (!how && say && !q.n) S.qkeep = { id: q.id, text: q.text, say };
 }
-async function askSend() { const q = Q; if (!q) return; if (R) await endVoice(R, true); if (Q !== q) return; const say = $('#qi').value.trim(); if (!say) return; if (await send(quote(q.text, say)) && Q === q) closeQ('sent'); }
-qa.onclick = (e) => { const c = e.target.closest('[data-q]')?.dataset.q; if (c === 'x') closeQ(); if (c === 'send') askSend(); if (c === 'mic') mic(false, Q); if (c === 'nomic') mic(true); };
-addEventListener('mousedown', (e) => { if (Q && !Q.voice && !qa.contains(e.target) && !$('#qi').value.trim()) closeQ(); });
+async function addMark() { const q = Q; if (!q) return; if (R?.q === q) await endVoice(R, true); if (Q !== q) return; closeQ('must'); $('#in')?.focus({ preventScroll: true }); }
+qa.onclick = (e) => { const c = e.target.closest('[data-q]')?.dataset.q; if (c === 'add') addMark(); else if (c === 'mic') mic(false, Q); else if (Q && !Q.voice) $('#qi').focus(); };
+addEventListener('mousedown', (e) => { if (!Q || Q.voice || qa.contains(e.target) || e.target.closest('#cm') || e.button === 2) return; if (Q.n) closeQ('add'); else if (!$('#qi').value.trim()) closeQ(); });
 
 /* ── 用量 ── */
 const nw = (r) => r.input + r.cwrite + r.output, val = (r) => S.metric === 'new' ? nw(r) : nw(r) + r.cached;
