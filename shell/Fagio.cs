@@ -1,5 +1,5 @@
 // Fagio 的窗口外壳：用 Windows 自带的 WebView2 显示本机界面，自己画红黄绿按钮，不带浏览器标题栏。
-// 编译：shell/build.cmd。只加载 http://127.0.0.1:4317，别的链接交给默认浏览器。
+// 编译：shell/build.cmd。界面只加载 http://127.0.0.1:4317；网页放在右边单独的一块浏览器里（Pane），两边的登录和数据互不相通。
 using System; using System.Diagnostics; using System.Drawing; using System.IO; using System.Net; using System.Runtime.InteropServices; using System.Threading; using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core; using Microsoft.Web.WebView2.WinForms;
 [assembly: System.Reflection.AssemblyTitle("Fagio")] [assembly: System.Reflection.AssemblyProduct("Fagio")]
@@ -50,7 +50,7 @@ class Shell : Form {
   protected override async void OnLoad(EventArgs e) {
     base.OnLoad(e); var want = Bounds; if (Quiet != null) { ShowInTaskbar = false; want.Location = new Point(-9000, -9000); } SetWindowPos(Handle, IntPtr.Zero, 0, 0, 0, 0, 0x27); if (WindowState == FormWindowState.Normal) { Bounds = want; Settle(false); }
     try {
-      var up = System.Threading.Tasks.Task.Run(() => Program.StartServer()); var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Program.Data, "web"), null); await web.EnsureCoreWebView2Async(env);
+      var up = System.Threading.Tasks.Task.Run(() => Program.StartServer()); var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Program.Data, "web"), Quiet == null ? null : new CoreWebView2EnvironmentOptions("--remote-debugging-port=0")); await web.EnsureCoreWebView2Async(env);
       var c = web.CoreWebView2; c.Settings.IsNonClientRegionSupportEnabled = true; c.Settings.IsStatusBarEnabled = false; c.Settings.IsPasswordAutosaveEnabled = false; c.Settings.IsGeneralAutofillEnabled = false;
       c.PermissionRequested += (o, x) => { bool ok = x.Uri.StartsWith(Program.Url) && (x.PermissionKind == CoreWebView2PermissionKind.Microphone || x.PermissionKind == CoreWebView2PermissionKind.Notifications || x.PermissionKind == CoreWebView2PermissionKind.ClipboardRead); x.State = ok ? CoreWebView2PermissionState.Allow : CoreWebView2PermissionState.Deny; };
       c.NewWindowRequested += (o, x) => { x.Handled = true; Outside(x.Uri); }; c.NavigationStarting += (o, x) => { if (!x.Uri.StartsWith(Program.Url)) { x.Cancel = true; Outside(x.Uri); } };
@@ -62,11 +62,47 @@ class Shell : Form {
   static void Outside(string u) { if (u.StartsWith("http://") || u.StartsWith("https://")) try { Process.Start(new ProcessStartInfo(u) { UseShellExecute = true }); } catch { } }
   void Do(string m) {
     if (m == "min") WindowState = FormWindowState.Minimized; else if (m == "max") WindowState = WindowState == FormWindowState.Maximized ? FormWindowState.Normal : FormWindowState.Maximized; else if (m == "close") Close();
+    else if (m.StartsWith("web ")) Pane(m.Substring(4));
     else if (m == "top" && WindowState == FormWindowState.Normal) { ReleaseCapture(); SendMessage(Handle, 0xA1, (IntPtr)12, IntPtr.Zero); }
     else if (m.StartsWith("bg#") && m.Length == 9) { try { var k = ColorTranslator.FromHtml(m.Substring(2)); BackColor = k; web.DefaultBackgroundColor = k; int dark = k.GetBrightness() < 0.5 ? 1 : 0; DwmSetWindowAttribute(Handle, 20, ref dark, 4); } catch { } }
   }
-  bool act = true; void Tell() { if (web.CoreWebView2 != null) try { web.CoreWebView2.PostWebMessageAsString((WindowState == FormWindowState.Maximized ? "max" : "normal") + (act ? " on" : " off")); } catch { } }
-  protected override void OnActivated(EventArgs e) { base.OnActivated(e); act = true; Tell(); if (web.Visible) web.Focus(); }
+  /* 右边的浏览器。界面告诉外壳放在哪、打开什么；外壳把网址、标题和进度告诉界面。
+     用单独的资料夹和调试端口，AI 通过后台的转接（lib/web.mjs）连进来，碰不到 Fagio 自己的窗口。关掉这块，端口也就没了。 */
+  WebView2 pane; bool inPane, tucked; Rectangle spot; string dev = "", want; string PaneData { get { return Path.Combine(Program.Data, "pane"); } }
+  static string Q(string s) { var b = new System.Text.StringBuilder("\""); foreach (char c in s ?? "") if (c == '"' || c == '\\') b.Append('\\').Append(c); else if (c < 32) b.Append(' '); else b.Append(c); return b.Append('"').ToString(); }
+  void Say(string json) { if (web.CoreWebView2 != null) try { web.CoreWebView2.PostWebMessageAsString("web " + json); } catch { } }
+  static bool Web(string u) { Uri x; if (u == "about:blank") return true; if (!Uri.TryCreate(u, UriKind.Absolute, out x) || x.Scheme != "http" && x.Scheme != "https") return false; return !(x.IsLoopback && x.Port == new Uri(Program.Url).Port); }
+  void Place2() { if (pane != null && spot.Width > 0) pane.Bounds = tucked ? new Rectangle(-spot.Width - 9000, spot.Y, spot.Width, spot.Height) : spot; }
+  void State(bool busy) { var c = pane == null ? null : pane.CoreWebView2; if (c != null) Say("{\"on\":true,\"url\":" + Q(c.Source) + ",\"title\":" + Q(c.DocumentTitle) + ",\"back\":" + (c.CanGoBack ? "true" : "false") + ",\"fwd\":" + (c.CanGoForward ? "true" : "false") + ",\"busy\":" + (busy ? "true" : "false") + ",\"dev\":" + Q(dev) + "}"); }
+  void Shut() { var p = pane; pane = null; inPane = false; dev = ""; want = null; if (p != null) { Controls.Remove(p); try { p.Dispose(); } catch { } } Say("{\"on\":false}"); }
+  void Pane(string m) {
+    int i = m.IndexOf(' '); string op = i < 0 ? m : m.Substring(0, i), v = i < 0 ? "" : m.Substring(i + 1); var c = pane == null ? null : pane.CoreWebView2;
+    try {
+      if (op == "open") { if (v == "") v = "about:blank"; if (!Web(v)) { Say("{\"bad\":true}"); return; } if (pane == null) Launch(v); else if (c == null) want = v; else c.Navigate(v); }
+      else if (op == "at") { var n = v.Split(','); spot = new Rectangle(int.Parse(n[0]), int.Parse(n[1]), Math.Max(1, int.Parse(n[2])), Math.Max(1, int.Parse(n[3]))); tucked = n[4] == "1"; Place2(); }
+      else if (op == "close") Shut(); else if (c == null) return;
+      else if (op == "back") c.GoBack(); else if (op == "fwd") c.GoForward(); else if (op == "reload") c.Reload(); else if (op == "stop") c.Stop(); else if (op == "out") Outside(c.Source);
+      else if (op == "clear") Wipe(c);
+    } catch { }
+  }
+  async void Wipe(CoreWebView2 c) { try { await c.Profile.ClearBrowsingDataAsync(); c.Reload(); Say("{\"wiped\":true}"); } catch { } }
+  async void Launch(string url) {
+    var p = pane = new WebView2(); want = url; p.DefaultBackgroundColor = Color.White; p.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Right; p.TabStop = false; Place2(); Controls.Add(p); p.BringToFront(); p.GotFocus += (o, x) => { inPane = true; if (Quiet != null) File.AppendAllText(Quiet, "\npane-focus"); }; web.GotFocus += (o, x) => inPane = false;
+    try {
+      var f = Path.Combine(PaneData, "EBWebView", "DevToolsActivePort"); try { File.Delete(f); } catch { }
+      var env = await CoreWebView2Environment.CreateAsync(null, PaneData, new CoreWebView2EnvironmentOptions("--remote-debugging-port=0 --disable-features=CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows --disable-renderer-backgrounding"));
+      await p.EnsureCoreWebView2Async(env); if (pane != p) return; var c = p.CoreWebView2; c.Settings.IsPasswordAutosaveEnabled = false;
+      c.NavigationStarting += (o, x) => { if (!Web(x.Uri)) x.Cancel = true; else State(true); }; c.FrameNavigationStarting += (o, x) => { if (x.Uri.StartsWith("http") && !Web(x.Uri)) x.Cancel = true; };
+      c.NavigationCompleted += (o, x) => State(false); c.SourceChanged += (o, x) => State(false); c.DocumentTitleChanged += (o, x) => State(false); c.HistoryChanged += (o, x) => State(false);
+      // 登录用的小弹窗照常弹；普通“新窗口打开”就在原地打开
+      c.NewWindowRequested += (o, x) => { if (Quiet == null && x.IsUserInitiated && x.WindowFeatures.HasSize) return; x.Handled = true; if (Web(x.Uri)) c.Navigate(x.Uri); };
+      c.ProcessFailed += (o, x) => { if (x.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited && pane == p) BeginInvoke((Action)Shut); }; c.WindowCloseRequested += (o, x) => { if (pane == p) BeginInvoke((Action)Shut); };
+      for (int i = 0; i < 40 && dev == ""; i++) { try { var l = File.ReadAllLines(f); if (l.Length > 1) dev = l[0].Trim() + l[1].Trim(); } catch { } if (dev == "") await System.Threading.Tasks.Task.Delay(100); }
+      if (pane == p) c.Navigate(want ?? "about:blank");
+    } catch (Exception x) { if (pane == p) Shut(); Say("{\"fail\":" + Q(x.Message) + "}"); }
+  }
+  bool act = true; void Tell() { if (web.CoreWebView2 != null) try { web.CoreWebView2.PostWebMessageAsString((WindowState == FormWindowState.Maximized ? "max" : "normal") + (act ? " on" : " off") + " web"); } catch { } }
+  protected override void OnActivated(EventArgs e) { base.OnActivated(e); act = true; Tell(); if (inPane && pane != null) pane.Focus(); else if (web.Visible) web.Focus(); }
   protected override void OnDeactivate(EventArgs e) { base.OnDeactivate(e); act = false; Tell(); }
   protected override void OnResize(EventArgs e) { base.OnResize(e); Note(); Tell(); }
   protected override void OnMove(EventArgs e) { base.OnMove(e); Note(); }

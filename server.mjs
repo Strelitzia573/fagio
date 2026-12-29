@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { execFile, spawn } from 'node:child_process';
 import { Hub } from './lib/hub.mjs';
 import { openApp } from './lib/openapp.mjs';
+import { WebLink } from './lib/web.mjs';
 import { DATA, ROOT, PROVIDERS, LABEL, isDir, killTree } from './lib/util.mjs';
 
 const PUB = path.join(ROOT, 'public'), UP = path.join(DATA, 'uploads'), VO = path.join(DATA, 'voice');
@@ -40,7 +41,10 @@ function earOn() {
   const p = ear.p = spawn(EDGE, ['--headless=new', `--user-data-dir=${path.join(DATA, 'ear')}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--mute-audio', '--autoplay-policy=no-user-gesture-required', `http://127.0.0.1:${PORT}/ear.html`], { stdio: 'ignore', windowsHide: true });
   p.on('error', () => { if (ear.p === p) ear.p = null; }); p.on('exit', () => { if (ear.p === p) ear.p = null; }); return true;
 }
+/* 给 AI 接浏览器：见 lib/web.mjs */
+const link = new WebLink({ port: PORT, edge: EDGE, viewers: () => clients.size, busy: (c) => !!hub.live.get(c)?.busy, tell: (e) => { const s = `data: ${JSON.stringify(e)}\n\n`; for (const r of clients) try { r.write(s); } catch { clients.delete(r); } } });
 const POST = {
+  '/api/web': async (b) => link.reply(b),
   '/api/ear': async (b) => { if (b.op === 'warm') return { ok: earOn() }; if (!['start', 'stop', 'abort'].includes(b.op)) throw new Error('bad op'); if (!earOn()) throw new Error('没有找到 Edge'); earSay({ op: b.op, id: String(b.id), clear: !!b.clear, lang: b.lang === 'en-US' ? 'en-US' : 'zh-CN' }); return {}; },
   '/api/ear/out': async (b) => { const s = `data: ${JSON.stringify({ t: 'ear', ...b })}\n\n`; for (const r of clients) try { r.write(s); } catch { clients.delete(r); } return {}; },
   '/api/new': async (b) => ({ conv: hub.create(b) }),
@@ -103,12 +107,13 @@ const server = http.createServer(async (q, r) => {
     send(200, fs.readFileSync(f), TYPES[path.extname(f)] || 'application/octet-stream');
   } catch (e) { if (!r.headersSent) send(e.code === 413 ? 413 : 400, { error: e.message }); }
 });
+server.on('upgrade', (q, s) => link.upgrade(q, s));
 server.on('error', (e) => { console.error(e.code === 'EADDRINUSE' ? `端口 ${PORT} 已被占用，可能已经开着一个了：http://127.0.0.1:${PORT}` : e); process.exit(e.code === 'EADDRINUSE' ? 3 : 1); });
 server.listen(PORT, '127.0.0.1', () => { console.log(`已启动：http://127.0.0.1:${PORT}`); setInterval(() => hub.checkNew().catch(() => {}), 18e5).unref(); setInterval(() => { try { hub.watchOut(); } catch (e) { console.error('[out]', e.message); } }, 2000).unref(); hub.detectAll().then((i) => { setTimeout(() => hub.checkNew(true).catch(() => {}), 15000).unref(); for (const p of PROVIDERS) console.log(`  ${LABEL[p].padEnd(7)} ${i[p].installed ? i[p].version + (i[p].login ? ' 已登录' : ' 未登录') : i[p].off ? '已停用' : '未安装'}`); }); });
 let closing = false;
-const quit = async () => { if (closing) return; closing = true; setTimeout(() => process.exit(1), 5000).unref(); earOff(); server.close(); for (const r of clients) r.end(); await hub.close().catch(() => {}); process.exit(0); };
+const quit = async () => { if (closing) return; closing = true; setTimeout(() => process.exit(1), 5000).unref(); earOff(); link.close(); server.close(); for (const r of clients) r.end(); await hub.close().catch(() => {}); process.exit(0); };
 for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK']) process.on(s, quit);
-process.on('exit', earOff);
+process.on('exit', () => { earOff(); link.close(); });
 // 从 Fagio 窗口启动时：窗口关掉三分钟、手头也没有在跑的活，就自己退出
 if (process.env.FAGIO_AUTOEXIT) { let idle = 0; setInterval(() => { idle = clients.size || [...hub.live.values()].some((l) => l.busy || l.bg?.length || l.goalOn || l.holding) ? 0 : idle + 1; if (idle >= 6) quit(); }, (Number(process.env.FAGIO_AUTOEXIT) || 3) * 1e4).unref(); }
 process.on('unhandledRejection', (e) => console.error('[unhandled]', e?.message || e));
