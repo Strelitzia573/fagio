@@ -36,7 +36,7 @@ test('GPT 目标空转两轮就自动暂停，还在干活时不打断', async (
   await round(tool('写 1'), ok); await round(ok); await round(tool('写 2'), ok); await round(tool('写 1'), ok); assert.ok(!calls.includes('paused')); await round(ok); assert.equal(calls.filter((x) => x === 'paused').length, 1); assert.match(rows(id).at(-1).text, /自动暂停/); delete e.goal;
 });
 test('网页改不了程序路径，乱填的设置不生效', () => {
-  assert.deepEqual(cleanConfig({ bins: { codex: 'C:/bad.exe' }, port: 1, defaults: null, voice: { tidy: 'x' } }), { voice: {} }); hub.setConfig({ bins: { codex: 'C:/bad.exe' }, defaults: null }); assert.ok(!hub.cfg.bins.codex); assert.ok(hub.cfg.defaults.provider);
+  assert.deepEqual(cleanConfig({ bins: { codex: 'C:/bad.exe' }, port: 1, defaults: null, voice: { tidy: 'x' }, glossary: { a: 'b' } }), {}); hub.setConfig({ bins: { codex: 'C:/bad.exe' }, defaults: null }); assert.ok(!hub.cfg.bins.codex); assert.ok(hub.cfg.defaults.provider);
   assert.equal(hub.setProject('t', { pinned: 1, alias: ' 小说 ' }).t.alias, '小说');
 });
 test('停止只停当前这句，排队的话还在，可以继续或清空', async () => {
@@ -50,9 +50,9 @@ test('改一句重来：旧版本归档留底，当前对话退回去并重新�
   const id = fresh(); let killed = 0; E.claude.kill = () => killed++; await say(id, '甲', 'claude'); await nap(); await say(id, '乙', 'claude'); await nap(); const u = rows(id).filter((x) => x.role === 'user')[1]; await say(id, '丙', 'claude', { edit: u.seq }); await nap();
   assert.deepEqual(rows(id).filter((x) => x.role === 'user').map((x) => x.text), ['甲', '丙']); assert.match(E.claude.sent.at(-1), /甲[\s\S]*丙$/); assert.doesNotMatch(E.claude.sent.at(-1), /乙/); assert.equal(killed, 1); const old = hub.list().find((c) => /改之前/.test(c.title)); assert.equal(old.archived, 1); assert.equal(old.msgs, 4);
 });
-test('规则只跟着自己的项目走，改动后才重发', async () => {
-  hub.setConfig({ rules: { '*': '说中文', t: '别改设定' } }); const id = fresh(), o = hub.create({ provider: 'agy', cwd: os.tmpdir(), project: '英语' }); await say(id, '一'); await nap(); await say(id, '二'); await nap(); await say(o, '三', 'agy'); await nap();
-  assert.match(E.codex.sent[0], /说中文[\s\S]*别改设定[\s\S]*一$/); assert.equal(E.codex.sent[1], '二'); assert.doesNotMatch(E.agy.sent[0], /别改设定/); hub.setConfig({ rules: {} }); await say(id, '四'); await nap(); assert.match(E.codex.sent[2], /已经取消/);
+test('写给所有对话的要求，每家都带上，改动后才重发', async () => {
+  hub.setConfig({ rules: { '*': '说中文' } }); const id = fresh(), o = hub.create({ provider: 'agy', cwd: os.tmpdir(), project: '英语' }); await say(id, '一'); await nap(); await say(id, '二'); await nap(); await say(o, '三', 'agy'); await nap();
+  assert.match(E.codex.sent[0], /说中文[\s\S]*一$/); assert.equal(E.codex.sent[1], '二'); assert.match(E.agy.sent[0], /说中文/); hub.setConfig({ rules: {} }); await say(id, '四'); await nap(); assert.match(E.codex.sent[2], /已经取消/);
 });
 
 test('官方软件正开着：先排队不发送，放手后自动发，可以撤回', async () => {
@@ -73,11 +73,6 @@ test('改一句重来时，之前改过的交接内容作废；暂停的队列�
   const id = fresh(); await say(id, '甲'); await nap(); await say(id, '乙'); await nap(); const u = rows(id).filter((x) => x.role === 'user')[1]; hub.L(id).paused = true; hub.L(id).queue = [{ id: 'q', text: '排队', provider: 'codex', images: [] }];
   await say(id, '丙', 'claude', { edit: u.seq, handoff: '里面有乙' }); await nap(); assert.doesNotMatch(E.claude.sent.at(-1), /乙/); assert.match(E.claude.sent.at(-1), /甲[\s\S]*丙$/); assert.deepEqual([hub.state(id).queue.length, hub.state(id).paused], [1, true]);
 });
-test('两个同名文件夹的规则互不影响', async () => {
-  const mk = () => { const d = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'sb-same-')), '素材'); fs.mkdirSync(d); return d; }, A = mk(), B = mk(), { projKey } = await import('../lib/util.mjs'); fresh(); hub.setConfig({ rules: { [projKey('素材', A)]: '写古风' } });
-  const a = hub.create({ provider: 'codex', cwd: A }), b = hub.create({ provider: 'agy', cwd: B }); await say(a, '一'); await say(b, '二', 'agy'); await nap(); assert.match(E.codex.sent[0], /写古风/); assert.doesNotMatch(E.agy.sent[0], /写古风/); hub.setConfig({ rules: {} });
-});
-
 test('不想等：完整分出一份，排队的话按顺序发到新对话', async () => {
   const id = fresh(); await say(id, '一'); await nap(); const n = hub.q.bind.get(id, 'codex').native; hub.holder = (p, x) => x === n ? { provider: 'codex', busy: false } : null; await say(id, '二'); await say(id, '三'); const { conv } = await hub.split(id); await nap(40);
   assert.deepEqual(rows(conv).filter((x) => x.role === 'user').map((x) => x.text), ['一', '二', '三']); assert.equal(rows(id).length, 2); assert.equal(hub.state(id).queue.length, 0); hub.holder = () => null;

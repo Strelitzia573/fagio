@@ -39,8 +39,8 @@ test('复制出来是干净文字：去掉排版符号，序号、代码和公�
   const { plain } = await import('../public/md.js'); const t = plain('## 小结\n\n1. **最好**的是 `x_i`\n2. 看[官网](https://a.com)\n\n- *轻*一点\n\n```python\na = "**不动**"\n```\n\n| 名 | 分 |\n|---|---|\n| 甲 | 9 |\n\n标准差 $\\sigma$，2 * 3 * 4');
   assert.equal(t, '小结\n\n1. 最好的是 x_i\n2. 看官网（https://a.com）\n\n- 轻一点\n\na = "**不动**"\n\n名\t分\n甲\t9\n\n标准差 $\\sigma$，2 * 3 * 4');
 });
-test('语音人名按读音纠正：词表和对话里的写法都认，普通词语不误伤', async () => {
-  const { fixer, namesFrom, terms } = await import('../public/names.js'), f = fixer(terms('陆青崖（主角）\n听雨\n李想\n周砚'));
+test('语音人名按读音纠正：给定的和对话里的写法都认，普通词语不误伤', async () => {
+  const { fixer, namesFrom } = await import('../public/names.js'), f = fixer(['陆青崖', '听雨', '李想', '周砚']);
   assert.equal(f('呃，我在想啊，入轻崖，他回到修伞铺的时候'), '呃，我在想啊，陆青崖，他回到修伞铺的时候'); assert.equal(f('恶入清崖，他回来了'), '恶陆青崖，他回来了'); assert.equal(f('路清涯的伞'), '陆青崖的伞');
   assert.equal(f('还有Claude coat里面那个窗口'), '还有Claude Code里面那个窗口'); assert.equal(f('用 cloud code 和 anygravity 写'), '用 Claude Code 和 Antigravity 写'); assert.equal(f('两边 codes 不一样'), '两边 codes 不一样');
   for (const t of ['他的理想很远大', '我觉得这个开头节奏有点慢，你帮我看一下', '今天天气不错，我们去吃饭吧', 'I think the code is fine']) assert.equal(f(t), t);

@@ -1,9 +1,0 @@
-// 停止、压缩、看图、目标。node test/t_more.mjs <provider> <model> <项目...>
-import fs from 'node:fs'; import { get, post, listen, until, tmp, show } from './live.mjs'; await listen(); const [provider, model, ...what] = process.argv.slice(2), cwd = tmp();
-const { conv } = await post('/api/new', { cwd, project: '__测试', provider }), mine = (e) => e.conv === conv, W = { conv, provider, model, effort: 'low', perm: 'edit' };
-const say = async (o) => { const d = until((e) => e.t === 'done' && mine(e), 58000); await post('/api/send', { ...W, ...o }); return (await d).status; };
-if (what.includes('stop')) { const d = until((e) => e.t === 'done' && mine(e), 30000), first = until((e) => e.t === 'delta' && mine(e), 30000); await post('/api/send', { ...W, text: '不用工具，从 1 数到 400，每个数字一行。' }); await first; await post('/api/stop', { conv }); console.log('停止', (await d).status); }
-if (what.includes('image')) { const png = fs.readFileSync(process.env.IMG); const u = await (await fetch((process.env.SB_BASE || 'http://127.0.0.1:4317') + '/api/upload', { method: 'POST', headers: { 'content-type': 'image/png', 'x-switchboard': '1' }, body: png })).json(); console.log('看图', await say({ text: '图里是什么颜色的什么形状？六个字以内。', images: [u.name] })); }
-if (what.includes('compact')) { await say({ text: '记住：主角叫陆青崖。只回复“好”。' }); const d = until((e) => e.t === 'done' && mine(e), 58000); await post('/api/compact', { conv }); console.log('压缩', (await d).status); console.log('压缩后', await say({ text: '主角叫什么？只回名字。' })); }
-if (what.includes('goal')) { console.log('目标', await say({ goal: true, text: '在当前文件夹里建好 one.txt 和 two.txt，内容分别是 1 和 2。' })); await new Promise((r) => setTimeout(r, 1500)); const c = await get('/api/conv?id=' + conv); console.log('  目标状态', JSON.stringify(c.conv.goal), '还在忙', c.live.busy, fs.readdirSync(cwd)); }
-await show(conv); process.exit();

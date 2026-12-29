@@ -27,7 +27,6 @@ const GET = {
   '/api/files': async (p) => hub.files({ conv: p.get('conv'), cwd: p.get('cwd') }),
   '/api/peek': async (p) => hub.peek({ path: p.get('path'), conv: p.get('conv'), cwd: p.get('cwd'), base: p.get('base') }),
   '/api/stat': async (p) => { const s = hub.fileAt({ path: p.get('path') })?.stat; return { mtime: s?.mtimeMs ?? 0 }; },
-  '/api/rules': async (p) => hub.ruleFiles(p.get('key')),
   '/api/models': async (p) => (await hub.models(p.get('provider'), p.get('fresh') === '1')).map((m) => ({ ...m, limit: hub.ctxLimit(p.get('provider'), m.id) })),
   '/api/usage': async (p) => hub.usage({ days: p.has('days') ? Number(p.get('days')) || 0 : 30 }),
   '/api/limits': async (p) => hub.limits(p.get('provider') || ''),
@@ -39,7 +38,7 @@ const GET = {
 const okP = (p) => { if (!PROVIDERS.includes(p)) throw new Error('不认识的模型来源'); };
 /* 语音中转：窗口外壳没有识别功能，借一个看不见的 Edge 来听。用独立的资料夹，不碰用户自己的 Edge。 */
 const EDGE = [process.env['ProgramFiles(x86)'], process.env.ProgramFiles].filter(Boolean).map((d) => path.join(d, 'Microsoft/Edge/Application/msedge.exe')).find((f) => fs.existsSync(f));
-const ear = new VoiceEdge({ edge: EDGE, dir: path.join(DATA, 'ear'), url: `http://127.0.0.1:${PORT}/ear.html`, idle: 15 * 60e3, args: ['--mute-audio'] }), earOn = () => ear.on();
+const ear = new VoiceEdge({ edge: EDGE, dir: path.join(DATA, 'ear'), url: `http://127.0.0.1:${PORT}/ear.html`, idle: 5 * 60e3, args: ['--mute-audio'] }), earOn = () => ear.on();
 /* 朗读也一样：系统组件里没有自然人声，Edge 里有。窗口都关了就跟着停。 */
 const mouth = new VoiceEdge({ edge: EDGE, dir: path.join(DATA, 'say'), url: `http://127.0.0.1:${PORT}/say.html`, idle: 10 * 60e3, args: process.env.FAGIO_MUTE ? ['--mute-audio'] : [] });
 const cast = (o) => { const s = `data: ${JSON.stringify(o)}\n\n`; for (const r of clients) try { r.write(s); } catch { clients.delete(r); } };
@@ -47,7 +46,7 @@ const cast = (o) => { const s = `data: ${JSON.stringify(o)}\n\n`; for (const r o
 const link = new WebLink({ port: PORT, edge: EDGE, viewers: () => clients.size, busy: (c) => !!hub.live.get(c)?.busy, tell: cast });
 const POST = {
   '/api/web': async (b) => link.reply(b),
-  '/api/backup': async (b) => { if (b.show) { const d = path.join(DATA, 'backup'); fs.mkdirSync(d, { recursive: true }); spawn('explorer.exe', [d], { detached: true, stdio: 'ignore' }).unref(); return {}; } await hub.backup(true); return hub.backups(); },
+  '/api/backup': async () => { const d = path.join(DATA, 'backup'); fs.mkdirSync(d, { recursive: true }); spawn('explorer.exe', [d], { detached: true, stdio: 'ignore' }).unref(); return {}; },
   '/api/ear': async (b) => { if (b.op === 'warm') return { ok: earOn() }; if (!['start', 'stop', 'abort'].includes(b.op)) throw new Error('bad op'); if (!earOn()) throw new Error('没有找到 Edge'); ear.say({ op: b.op, id: String(b.id), clear: !!b.clear, lang: b.lang === 'en-US' ? 'en-US' : 'zh-CN' }); return {}; },
   '/api/ear/out': async (b) => { cast({ t: 'ear', ...b }); return {}; },
   '/api/say': async (b) => {
@@ -79,8 +78,6 @@ const POST = {
   '/api/split': async (b) => hub.split(b.conv),
   '/api/sync': async (b) => hub.refresh(b.conv),
   '/api/open-in': async (b) => { const o = await hub.openIn(b.conv); await openApp(o); return { provider: o.provider, app: o.app.trim() }; },
-  '/api/scan': async () => { hub.scan(); return {}; },
-  '/api/tidy': async (b) => hub.voice(b),
   '/api/open': async (b) => { const c = hub.q.conv.get(b.conv), d = c && hub.dirOf(c); if (d && isDir(d)) spawn('explorer.exe', [d], { detached: true, stdio: 'ignore' }).unref(); return {}; },
   // 用默认程序打开，或在文件夹里选中。双击就会运行的那类只选中，不打开
   '/api/open-path': async (b) => { const h = hub.fileAt({ path: b.path }); if (!h) throw new Error('找不到这个文件'); const show = !h.stat.isDirectory() && (b.show || RUNS.test(h.path)); spawn('explorer.exe', show ? [`/select,"${h.path}"`] : [`"${h.path}"`], { detached: true, stdio: 'ignore', windowsVerbatimArguments: true }).unref(); return { shown: show }; },
@@ -90,7 +87,7 @@ const POST = {
 const RAW = {
   '/api/ear/pcm': async (b) => { ear.say({ op: 'pcm', d: b.toString('base64') }); return {}; },
   '/api/upload': async (b, q) => { const ext = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp', 'image/gif': '.gif' }[q.headers['content-type']]; if (!ext) throw new Error('只支持图片'); const n = randomUUID() + ext; fs.writeFileSync(path.join(UP, n), b); return { name: n }; },
-  '/api/voice': async (b, q, p) => { const f = path.join(VO, randomUUID() + '.wav'); fs.writeFileSync(f, b); try { return await hub.voice({ file: f, conv: p.get('conv'), project: p.get('project'), cwd: p.get('cwd'), tidy: p.get('tidy') !== '0', seg: p.get('seg') === '1', prev: (() => { try { return decodeURIComponent(q.headers['x-prev'] || '').slice(-600); } catch { return ''; } })() }); } finally { fs.rmSync(f, { force: true }); } },
+  '/api/voice': async (b, q, p) => { const f = path.join(VO, randomUUID() + '.wav'); fs.writeFileSync(f, b); try { return await hub.voice({ file: f, conv: p.get('conv'), project: p.get('project'), seg: p.get('seg') === '1', prev: (() => { try { return decodeURIComponent(q.headers['x-prev'] || '').slice(-600); } catch { return ''; } })() }); } finally { fs.rmSync(f, { force: true }); } },
 };
 
 const server = http.createServer(async (q, r) => {

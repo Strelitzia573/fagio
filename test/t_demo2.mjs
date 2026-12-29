@@ -1,4 +1,0 @@
-// 带工具操作和公式的示例对话
-import { post, listen, until, tmp, show } from './live.mjs'; import fs from 'node:fs'; import path from 'node:path'; await listen(); const cwd = tmp(); fs.writeFileSync(path.join(cwd, 'scores.csv'), 'name,score\nAda,91\nLin,84\nMo,77\nKai,88\n');
-const { conv } = await post('/api/new', { cwd, project: '示例', provider: 'claude' }), d = until((e) => e.t === 'done' && e.conv === conv, 58000); until((e) => { if (e.t === 'ask' && e.conv === conv) post('/api/answer', { conv, id: e.id, allow: true }); return false; }, 57000).catch(() => {});
-await post('/api/send', { conv, provider: 'claude', model: 'claude-haiku-5-5', effort: 'low', perm: 'edit', text: '读一下 scores.csv，写一个 stats.py 算平均分和标准差并运行它。最后用 LaTeX 公式（单独成行）讲清标准差怎么算，再给一个三行以内的小结。' }); console.log((await d).status); await show(conv, 14); process.exit();
