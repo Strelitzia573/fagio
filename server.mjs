@@ -104,7 +104,7 @@ const server = http.createServer(async (q, r) => {
   } catch (e) { if (!r.headersSent) send(e.code === 413 ? 413 : 400, { error: e.message }); }
 });
 server.on('error', (e) => { console.error(e.code === 'EADDRINUSE' ? `端口 ${PORT} 已被占用，可能已经开着一个了：http://127.0.0.1:${PORT}` : e); process.exit(e.code === 'EADDRINUSE' ? 3 : 1); });
-server.listen(PORT, '127.0.0.1', () => { console.log(`已启动：http://127.0.0.1:${PORT}`); setInterval(() => hub.checkNew().catch(() => {}), 18e5).unref(); setInterval(() => { try { hub.watchOut(); } catch (e) { console.error('[out]', e.message); } }, 2000).unref(); hub.detectAll().then((i) => { setTimeout(() => hub.checkNew(true).catch(() => {}), 15000).unref(); for (const p of PROVIDERS) console.log(`  ${LABEL[p].padEnd(7)} ${i[p].installed ? i[p].version + (i[p].login ? ' 已登录' : ' 未登录') : '未安装'}`); }); });
+server.listen(PORT, '127.0.0.1', () => { console.log(`已启动：http://127.0.0.1:${PORT}`); setInterval(() => hub.checkNew().catch(() => {}), 18e5).unref(); setInterval(() => { try { hub.watchOut(); } catch (e) { console.error('[out]', e.message); } }, 2000).unref(); hub.detectAll().then((i) => { setTimeout(() => hub.checkNew(true).catch(() => {}), 15000).unref(); for (const p of PROVIDERS) console.log(`  ${LABEL[p].padEnd(7)} ${i[p].installed ? i[p].version + (i[p].login ? ' 已登录' : ' 未登录') : i[p].off ? '已停用' : '未安装'}`); }); });
 let closing = false;
 const quit = async () => { if (closing) return; closing = true; setTimeout(() => process.exit(1), 5000).unref(); earOff(); server.close(); for (const r of clients) r.end(); await hub.close().catch(() => {}); process.exit(0); };
 for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK']) process.on(s, quit);

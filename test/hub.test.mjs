@@ -241,6 +241,20 @@ test('官方出了新模型、更新了程序：列表自己跟上；正在回�
   } finally { await h.close(); }
 });
 
+test('停用 Claude：一次也不启动它的程序，发送、压缩、打开都拦下，旧对话能换别家接着聊；再启用就恢复', async () => {
+  const asked = [], made = [], mk = (p) => { const e = new Fake(); e.close = () => { e.closed = true; }; e.models = async () => [{ id: p, name: p, efforts: [] }]; e.limits = async () => ({ windows: [] }); made.push(p); return e; };
+  const h = new Hub({ importer: false, find: async (p) => { asked.push(p); return { installed: true, login: true, bin: p + '.exe', version: '1.0' }; }, make: mk });
+  try {
+    await h.detectAll(); const id = h.create({ provider: 'claude', cwd: os.tmpdir(), project: 't' }), old = h.eng.claude, m = (provider) => ({ text: '你好', provider, perm: 'edit', images: [] });
+    old.hold = true; await h.send(id, m('claude')); await nap(); assert.throws(() => h.setConfig({ off: { claude: true } }), /正在回复/); assert.ok(!old.closed); old.say('在'); await nap();
+    h.setConfig({ off: { claude: true } }); assert.equal(old.closed, true); assert.equal(h.eng.claude, undefined); assert.equal(h.info.claude.off, true); asked.length = made.length = 0;
+    await h.detectAll(); await h.checkNew(true); await h.limits(); assert.ok(!asked.includes('claude')); assert.ok(!made.includes('claude')); assert.deepEqual(await h.models('claude', true), []); assert.ok(!('claude' in await h.limits()));
+    await assert.rejects(h.send(id, m('claude')), /已停用/); await assert.rejects(h.compact(id), /已停用/); await assert.rejects(h.openIn(id), /已停用/);
+    await h.send(id, m('codex')); await nap(); assert.equal(h.q.conv.get(id).area, 'codex'); assert.ok(h.db.prepare("SELECT count(*) n FROM msg WHERE conv=? AND provider='claude'").get(id).n > 0, '旧内容还在');
+    h.setConfig({ off: { claude: false } }); await nap(); assert.ok(h.eng.claude); assert.equal(h.info.claude.login, true); assert.deepEqual(cleanConfig({ off: { claude: 'x' } }), {});
+  } finally { h.setConfig({ off: { claude: false } }); await h.close(); }
+});
+
 test('正在回复时插话：能插就直接送进去，看到后变成正式消息；换了模型或停下时照旧排队，不丢', async () => {
   const id = fresh('claude'), e = E.claude, got = []; e.steer = (o) => { got.push(o); return true; }; e.hold = true;
   try {
