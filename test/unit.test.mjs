@@ -104,7 +104,7 @@ test('右侧面板：按帧转发、标签交给界面开、只认自己的口�
   const big = frame('木'.repeat(400)), small = frame('{"id":1}'), out = [], seen = [], f = framer((x) => out.push(Buffer.from(x)), (s) => { seen.push(s); return s !== '{"id":1}'; });
   for (const b of Buffer.concat([big, small, big])) f(Buffer.from([b])); assert.equal(out.length, 2, '拆碎了也能拼回来，指定的那条被吞掉'); assert.deepEqual(out[0], big); assert.equal(seen[0], '木'.repeat(400));
   const body = Buffer.from('{"a":2}'), key = [1, 2, 3, 4], got = []; framer(() => {}, (s) => { got.push(s); })(Buffer.concat([Buffer.from([0x81, 0x80 | body.length, ...key]), Buffer.from(body.map((v, i) => v ^ key[i & 3]))])); assert.equal(got[0], '{"a":2}', '带掩码的能读');
-  assert.equal(tabAsk('{"id":7,"method":"Target.createTarget","params":{}}').op, 'newtab'); assert.equal(tabAsk('{"id":7,"sessionId":"s","method":"Page.bringToFront"}').op, 'front'); assert.equal(tabAsk('{"id":8,"method":"Runtime.evaluate","params":{"expression":"\\"Target.createTarget\\""}}'), null);
+  assert.equal(tabAsk('{"id":7,"method":"Target.createTarget","params":{}}').op, 'newtab'); assert.equal(tabAsk('{"id":7,"sessionId":"s","method":"Page.bringToFront"}').op, 'front'); assert.equal(tabAsk('{"id":7,"method":"Browser.setDownloadBehavior","params":{"behavior":"allowAndName"}}').op, 'saves'); assert.equal(tabAsk('{"id":8,"method":"Runtime.evaluate","params":{"expression":"\\"Target.createTarget\\""}}'), null);
   const sent = [], ro = roster('B', (x) => sent.push(x)), att = (t, k) => JSON.stringify({ method: 'Target.attachedToTarget', params: { sessionId: k, targetInfo: { targetId: t, type: 'page' } } }); ro.begin({ id: 3 }); ro.down('a', att('A', 's1')); ro.down('b', att('B', 's2')); assert.equal(sent.length, 0); ro.down('done', '{"id":3,"result":{}}'); assert.deepEqual(sent, ['b', 'a', 'done'], '眼前的标签排最前'); ro.down('c', att('C', 's3')); assert.equal(sent.at(-1), 'c', '之后的直接放行'); assert.equal(ro.target('s2'), 'B'); assert.ok(ro.seen.has('C'));
   assert.equal(webAddr('c'), null, '后台没开就用老办法'); const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fagio-web-')), told = [], sv = http.createServer(); await new Promise((r) => sv.listen(0, '127.0.0.1', r)); const port = sv.address().port;
   // 假的浏览器：握手之后把收到的帧数记下来，再回一句
@@ -137,4 +137,22 @@ test('文件预览：认路径、认编码、拆 Office、不碰网络共享', a
   for (const s of ['lib/web.mjs', 'README.md', 'server.mjs:12', 'C:\\Users\\a b\\图 1.png', 'C:\\Users\\x', '名单.csv']) assert.ok(isPath(s), s); for (const s of ['console.log', 'npm test', 'node lib/restart.mjs', 'https://a.com/b.html', 'a/b', 'S.id', '*.md', 'f(x).js', '\\\\evil\\a.md', '.md', 'window.html']) assert.ok(!isPath(s), s);
   assert.equal(toUrl('localhost:3000/a'), 'http://localhost:3000/a'); assert.equal(toUrl('immi.homeaffairs.gov.au'), 'https://immi.homeaffairs.gov.au'); assert.match(toUrl('木偶 茶会'), /^https:\/\/www\.bing\.com\/search\?q=/); assert.ok(isLocal('"C:\\a b.txt"')); assert.ok(!isLocal('c.com')); assert.equal(fromFile('file:///C:/%E8%8C%B6/a%231.html#x'), 'C:\\茶\\a#1.html'); assert.deepEqual(csv('a,"b, ""c""\nd"\n1,', ',').rows, [['a', 'b, "c"\nd'], ['1', '']]);
   assert.ok(!body({ kind: 'text', text: '<img src=x onerror=1>' }).includes('<img')); assert.ok(!body({ kind: 'dir', path: 'C:\\', dir: 'C:\\', items: [{ n: '"><b>x' }] }).includes('<b>')); assert.ok(!body({ kind: 'slides', slides: [['<i>x</i>']] }).includes('<i>x'));
+});
+
+test('朗读：切句、选声音、连着念', async () => {
+  const { sentences, pickVoice, breath } = await import('../public/read.js'), cut = (t, m) => sentences(t, m).map(([a, b]) => t.slice(a, b));
+  assert.deepEqual(cut('你好。茶好了！\n\n……\n“进来吧。”她说'), ['你好。', '茶好了！', '“进来吧。”', '她说']); assert.deepEqual(cut('It costs 3.5 dollars. Sit down.'), ['It costs 3.5 dollars.', 'Sit down.']);
+  const long = '一二三四五六七八九十一二三四五六七八九十一二三，'.repeat(20); assert.ok(cut(long, 60).every((x) => x.length <= 60)); assert.equal(cut(long, 60).join(''), long); assert.deepEqual(cut('———'), []); assert.equal(cut('a'.repeat(400)).join(''), 'a'.repeat(400));
+  const v = (name, lang, localService = false) => ({ name, lang, localService }), all = [v('Huihui', 'zh-CN', true), v('Microsoft 晓晓 Online', 'zh-CN'), v('Microsoft Yunxi Online', 'zh-CN'), v('Ryan', 'en-GB'), v('Zira', 'en-US', true)];
+  assert.equal(pickVoice(all, '你好 tea').name, 'Microsoft 晓晓 Online'); assert.equal(pickVoice(all, '你好', { zh: 'Yunxi' }).name, 'Microsoft Yunxi Online'); assert.equal(pickVoice(all, 'tea', { en: 'Sonia' }).name, 'Ryan'); assert.equal(pickVoice([all[0]], '你好').name, 'Huihui'); assert.equal(pickVoice([], 'x'), null);
+  const it = ['一。', '二。', 'Tea.', 'Sit.', '三。'], b = breath(it, [1, 1, 1, 1, 2], 0); assert.deepEqual(b, { t: '一。二。', at: [0, 2], next: 2 }); assert.deepEqual(breath(it, [1, 1, 1, 1, 2], 2), { t: 'Tea. Sit.', at: [0, 5], next: 4 }); assert.equal(breath(it, null, 0).next, 1); assert.equal(breath(it, [1, 1, 1, 1, 2], 4).next, 5);
+});
+
+test('备份：一天一份，只留三份，坏了不顶替', async () => {
+  const { backupNow, backups } = await import('../lib/backup.mjs'), { DatabaseSync } = await import('node:sqlite'), fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fagio-bak-')), src = path.join(dir, 'hub.db'), to = path.join(dir, 'backup');
+  try {
+    const db = new DatabaseSync(src); db.exec("PRAGMA journal_mode=WAL; CREATE TABLE conv(id TEXT); INSERT INTO conv VALUES('a'),('b')"); fs.mkdirSync(to); for (const d of ['20200101', '20200102', '20200103']) { const f = path.join(to, `hub-${d}.db`); fs.writeFileSync(f, 'x'); fs.utimesSync(f, 1e9, 1e9); } fs.writeFileSync(path.join(to, '别动.txt'), '1');
+    const r = await backupNow({ src, dir: to }); assert.equal(r.convs, 2); assert.deepEqual(backups(to).map((b) => path.basename(b.file)), ['hub-20200102.db', 'hub-20200103.db', path.basename(r.file)]); assert.ok(fs.existsSync(path.join(to, '别动.txt'))); assert.equal(await backupNow({ src, dir: to }), null);
+    const c = new DatabaseSync(r.file, { readOnly: true }); assert.equal(c.prepare('SELECT count(*) n FROM conv').get().n, 2); c.close(); db.close(); await assert.rejects(backupNow({ src: path.join(dir, '没有.db'), dir: to, force: true })); assert.equal(backups(to).length, 3);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

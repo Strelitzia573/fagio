@@ -2,12 +2,14 @@ import { fixer, namesFrom, terms } from './names.js';
 import { md, esc, diff, code, plain } from './md.js';
 import { quote, said } from './quote.js';
 import { body, row, toUrl, isLocal, fromFile } from './panel.js';
+import { ZH, EN, RATES, gather, sentences, spotsOf } from './read.js';
+import { known } from './hl.js';
 import { KIND, kindOf, shapeOf, brief, past, story, noteOf } from './tool.js';
 const $ = (s, r = document) => r.querySelector(s), ALL = ['claude', 'codex', 'agy'], ORDER = ['claude', 'agy', 'codex'], LABEL = { claude: 'Claude', codex: 'GPT', agy: 'Gemini' };
 /** 正在用的几家。停用的不在里面，过去的用量和对话仍用 ALL、ORDER 显示。 */
 let P = ALL; const isOff = (p) => !!S.cfg?.off?.[p];
 const I = (d) => `<svg viewBox="0 0 24 24">${d}</svg>`;
-const IC = { panel: I('<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M14.500 4v16"/>'), globe: I('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c5 5 5 12 0 17M12 3.5c-5 5-5 12 0 17"/>'), fwd: I('<path d="M5 12h14M13 6l6 6-6 6"/>'), reload: I('<path d="M19 12a7 7 0 1 1-2.2-5.100M19.500 4v4h-4"/>'), x: I('<path d="m6 6 12 12M18 6 6 18"/>'), side: I('<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/>'), plus: I('<path d="M12 5v14M5 12h14"/>'), search: I('<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4-4"/>'), chev: I('<path d="m9 6 6 6-6 6"/>'), down: I('<path d="m6 9 6 6 6-6"/>'), chart: I('<path d="M5 20V11M12 20V4M19 20v-6"/>'), gear: I('<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>'), mic: I('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'), up: I('<path d="M12 19V5M6 11l6-6 6 6"/>'), stop: I('<rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/>'), img: I('<rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="10" r="1.5"/><path d="m4 17 5-4 4 3 3-2 4 3"/>'), dots: I('<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>'), check: I('<path d="m5 12 5 5 9-10"/>'), shield: I('<path d="M12 3 5 6v5c0 5 3 8 7 10 4-2 7-5 7-10V6z"/>'), chat: I('<path d="M5 5h14a1.500 1.500 0 0 1 1.500 1.500v9a1.500 1.500 0 0 1-1.500 1.500h-7l-4.500 3.500V17H5a1.500 1.500 0 0 1-1.500-1.500v-9A1.500 1.500 0 0 1 5 5z"/>'), out: I('<path d="M14 4h6v6M20 4l-9 9M18 14v4.500a1.500 1.500 0 0 1-1.500 1.500h-11A1.500 1.500 0 0 1 4 18.500v-11A1.500 1.500 0 0 1 5.500 6H10"/>'), copy: I('<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>'), txt: I('<path d="M4 6h16M4 12h16M4 18h10"/>'), fork: I('<circle cx="6" cy="5" r="2.2"/><circle cx="18" cy="5" r="2.2"/><circle cx="12" cy="19" r="2.2"/><path d="M6 7.2v1.3a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3V7.200M12 11.500v5.300"/>'), save: I('<path d="M12 4v11M7.500 11 12 15.500 16.500 11M5 20h14"/>'), rule: I('<path d="M6 4h9l4 4v12H6zM9.500 11h6M9.500 15h6"/>'), pin: I('<path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7"/>'), pen: I('<path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/>'), box: I('<path d="M4 5h16v4H4zM6 9v10h12V9M10 13h4"/>'), back: I('<path d="m15 6-6 6 6 6"/>'), folder: I('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'), undo: I('<path d="M9 7 4 12l5 5M4 12h11a5 5 0 0 1 0 10h-2"/>'), goal: I('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/>') };
+const IC = { say: I('<path d="M4 10v4h3.500l4.500 4V6l-4.500 4zM15.500 9a4 4 0 0 1 0 6M18 6.500a7.500 7.500 0 0 1 0 11"/>'), pause: I('<path d="M9 6v12M15 6v12" stroke-width="2.4"/>'), play: I('<path d="M8 5.500v13l10.500-6.500z" fill="currentColor"/>'), prev: I('<path d="M7 6v12M18 6.500v11L10 12z"/>'), next: I('<path d="M17 6v12M6 6.500v11l8-5.500z"/>'), give: I('<path d="M20 5v7a3 3 0 0 1-3 3H5M9 11l-4 4 4 4"/>'), panel: I('<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M14.500 4v16"/>'), globe: I('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c5 5 5 12 0 17M12 3.5c-5 5-5 12 0 17"/>'), fwd: I('<path d="M5 12h14M13 6l6 6-6 6"/>'), reload: I('<path d="M19 12a7 7 0 1 1-2.2-5.100M19.500 4v4h-4"/>'), x: I('<path d="m6 6 12 12M18 6 6 18"/>'), side: I('<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/>'), plus: I('<path d="M12 5v14M5 12h14"/>'), search: I('<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4-4"/>'), chev: I('<path d="m9 6 6 6-6 6"/>'), down: I('<path d="m6 9 6 6 6-6"/>'), chart: I('<path d="M5 20V11M12 20V4M19 20v-6"/>'), gear: I('<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>'), mic: I('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'), up: I('<path d="M12 19V5M6 11l6-6 6 6"/>'), stop: I('<rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/>'), img: I('<rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="10" r="1.5"/><path d="m4 17 5-4 4 3 3-2 4 3"/>'), dots: I('<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>'), check: I('<path d="m5 12 5 5 9-10"/>'), shield: I('<path d="M12 3 5 6v5c0 5 3 8 7 10 4-2 7-5 7-10V6z"/>'), chat: I('<path d="M5 5h14a1.500 1.500 0 0 1 1.500 1.500v9a1.500 1.500 0 0 1-1.500 1.500h-7l-4.500 3.500V17H5a1.500 1.500 0 0 1-1.500-1.500v-9A1.500 1.500 0 0 1 5 5z"/>'), out: I('<path d="M14 4h6v6M20 4l-9 9M18 14v4.500a1.500 1.500 0 0 1-1.500 1.500h-11A1.500 1.500 0 0 1 4 18.500v-11A1.500 1.500 0 0 1 5.500 6H10"/>'), copy: I('<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>'), txt: I('<path d="M4 6h16M4 12h16M4 18h10"/>'), fork: I('<circle cx="6" cy="5" r="2.2"/><circle cx="18" cy="5" r="2.2"/><circle cx="12" cy="19" r="2.2"/><path d="M6 7.2v1.3a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3V7.200M12 11.500v5.300"/>'), save: I('<path d="M12 4v11M7.500 11 12 15.500 16.500 11M5 20h14"/>'), rule: I('<path d="M6 4h9l4 4v12H6zM9.500 11h6M9.500 15h6"/>'), pin: I('<path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7"/>'), pen: I('<path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/>'), box: I('<path d="M4 5h16v4H4zM6 9v10h12V9M10 13h4"/>'), back: I('<path d="m15 6-6 6 6 6"/>'), folder: I('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'), undo: I('<path d="M9 7 4 12l5 5M4 12h11a5 5 0 0 1 0 10h-2"/>'), goal: I('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/>') };
 /** 右侧面板的状态，和它里面放文件的那块。用在好几处，所以先定义。 */
 const W = { can: false, on: false, tabs: [], cur: '', dev: '', use: null, no: {}, n: 0, rect: '0,0,800,600' }; const D = $('#wdoc');
 const stored = (k, d) => { try { return JSON.parse(localStorage[k]) ?? d; } catch { return d; } };
@@ -228,7 +230,7 @@ function toolBody(r) {
 }
 const stepList = (l) => `<div class="steps">${l.map((s) => `<div class="${s.status}"><i>${s.status === 'completed' ? '✓' : ''}</i>${esc(s.text)}</div>`).join('')}</div>`;
 /** 每条消息一个独立片段，更新时只替换变了的，不动用户正在选的文字和展开的内容。 */
-const bar = (m, me) => `<div class="ma"><button data-cp="${m.seq}" title="复制">${IC.copy}</button>${me ? `<button data-ed="${m.seq}" title="编辑并重发">${IC.pen}</button>` : ''}<button data-fk="${m.seq}" title="由此分叉">${IC.fork}</button></div>`;
+const bar = (m, me) => `<div class="ma"><button data-cp="${m.seq}" title="复制">${IC.copy}</button>${me ? '' : `<button data-rd="${m.seq}" title="朗读">${IC.say}</button>`}${me ? `<button data-ed="${m.seq}" title="编辑并重发">${IC.pen}</button>` : ''}<button data-fk="${m.seq}" title="由此分叉">${IC.fork}</button></div>`;
 function msgs(list) {
   const H = []; let i = 0, last = null;
   while (i < list.length) {
@@ -305,6 +307,7 @@ V.onclick = safe(async (e) => {
   if (!b && t.closest('.u.long')) return t.closest('.u.long').classList.remove('long');
   if (!b) return; const d = b.dataset, row = (n) => S.d.msgs.find((x) => x.seq === +n);
   if (d.cp) { const m = row(d.cp); await navigator.clipboard.writeText(m.role === 'assistant' ? plain(m.text) : m.text); b.innerHTML = IC.check; setTimeout(() => { b.innerHTML = IC.copy; }, 1200); return; }
+  if (d.rd) return readEl(b.closest('.mw').querySelector('.a'), { id: S.id, seq: +d.rd });
   if (d.fk) { const r = await api('/api/fork', { conv: S.id, seq: +d.fk }); await open(r.conv); refresh(0); return toast('已创建分支'); }
   if (d.ed) { if (S.d.live.busy) return toast('请先停止回复'); const m = row(d.ed), i = $('#in'); if (S.edit) stash(); else saveDraft(dkey(), i.value, S.pics); const o = draftOf(ekey(m.seq)); S.edit = { seq: m.seq, t: m.text, p: [...(m.meta?.images || [])] }; S.hand = null; at = null; i.value = o.t || m.text; S.pics = o.t || o.p.length ? [...o.p] : [...S.edit.p]; pics(); notes(); i.focus(); i.oninput(); return; }
   if (d.clearq) { const cid = S.id, had = [...(S.d.live.queue || [])], r = await api('/api/unqueue', { conv: cid }), l = r.items || had; if (l.length) giveBack(cid, l.map((x) => x.text).join('\n'), l.flatMap((x) => x.images || [])); return toast('已取回'); } if (d.cap) { S.cap = !S.cap; return live(); }
@@ -504,6 +507,7 @@ async function micMenu(b) {
 }
 const mic = safe(async (cancel, q) => {
   if (S.voice === 'start' || Q?.voice === 'start') return; if (R) { if (cancel === true) return closeVoice(R, true); const same = R.q === q; await endVoice(R); if (same) return; } if (S.hear && !q) return;
+  if (RD?.on) readGo('pause');        // 一边念一边听写，会把念的也听进去
   if (!localStorage.voiceOk3) { localStorage.voiceOk3 = 1; S.vtip = true; notes(); }
   setV(q, 'start'); const who = S.id, id = localStorage.micId, want = { echoCancellation: false, noiseSuppression: false, autoGainControl: true }, ask = (o) => navigator.mediaDevices.getUserMedia({ audio: o }); let st, ac, node;
   try {
@@ -624,15 +628,18 @@ function settings() {
     hereK = projKey(S.d?.conv.project ?? S.new?.project, S.d?.conv.cwd ?? S.new?.cwd), want = S.rp && (KS.has(S.rp) ? S.rp : [...KS].find(([, x]) => x.project === S.rp)?.[0]), cur = S.gl || '*', hasProj = pjs.length > 1, rp = want || (KS.has(hereK) ? hereK : pjs[1] || '');
   V.innerHTML = `<div class="page st"><h2>设置</h2><h3>账户</h3><div class="set" id="set-conn">${connHtml()}</div>
   <h3>听写</h3><div class="set"><div style="display:block"><div style="display:flex;gap:10px;align-items:center"><span class="g">词表<small>常用的人名和术语</small></span><select id="gls">${pjs.map((n) => `<option value="${esc(n)}" ${n === cur ? 'selected' : ''}>${n === '*' ? '所有项目' : esc(kn(n))}</option>`).join('')}</select></div><textarea class="gl" id="glt" placeholder="每行一个&#10;陆青崖（主角）&#10;Antigravity（反重力）">${esc(c.glossary[cur] || '')}</textarea></div><div><div class="g">智能校正<small>由 ${esc(ear())} 校正，使用 GPT 额度</small></div><input type="checkbox" id="vref" ${c.voice.refine ? 'checked' : ''}></div>${c.voice.refine ? `<div><div class="g">去除口头语</div><input type="checkbox" id="tidy" ${c.voice.tidy !== false ? 'checked' : ''}></div><div><div class="g">参考当前对话</div><input type="checkbox" id="vctx" ${c.voice.context !== false ? 'checked' : ''}></div>` : ''}</div>
+  <h3>朗读</h3><div class="set">${[['Zh', '中文', ZH], ['En', '英文', EN]].map(([k, n, l]) => `<div><div class="g">${n}声音</div><button class="btn sm" data-try="${k}">试听</button><select data-say="${k}">${l.map(([v, t, d]) => `<option value="${v}" ${readOpts()[k.toLowerCase()] === v ? 'selected' : ''}>${t}（${d}）</option>`).join('')}</select></div>`).join('')}</div>
   <h3>个性化</h3><div class="set"><div style="display:block"><div class="g">所有对话</div><textarea class="gl" id="r0" placeholder="用中文回答，先给结论。">${esc(c.rules?.['*'] || '')}</textarea></div>
   <div style="display:block">${hasProj ? `<div style="display:flex;gap:10px;align-items:center"><div class="g">仅此项目</div><select id="rps">${pjs.slice(1).map((n) => `<option value="${esc(n)}" ${n === rp ? 'selected' : ''}>${esc(kn(n))}</option>`).join('')}</select></div><textarea class="gl" id="r1" placeholder="古风小说，主角陆青崖。">${esc(c.rules?.[rp] || '')}</textarea><small id="rf"></small>` : '<div class="g">单个项目<small>在对话中选择文件夹后可用</small></div>'}</div></div>
   <h3>记忆</h3><div class="set">${[['claude', 'Claude', [[0, '默认'], [120000, '120K'], [200000, '200K'], [400000, '400K']]], ['codex', 'GPT', [[0, '默认'], [100000, '100K'], [150000, '150K'], [220000, '220K']]]].filter(([k]) => !isOff(k)).map(([k, n, o]) => `<div>${dot(k)}<div class="g">${n} 自动压缩</div><select data-ac="${k}">${o.map(([v, t]) => `<option value="${v}" ${c.autoCompact[k] === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>`).join('')}<div>${dot('agy')}<div class="g">Gemini 自动压缩</div><small>随模型（256K–512K）</small></div><div><div class="g">切换模型时带上<small>越多越完整，用量也越高</small></div><select id="hot">${[[30000, '30K'], [60000, '60K'], [120000, '120K'], [180000, '180K'], [300000, '300K'], [400000, '400K']].map(([v, t]) => `<option value="${v}" ${c.handoffTokens === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div></div>
   <h3>工具</h3><div class="set">${[['browser', '浏览器', W.can ? '在窗口右侧打开，和你看同一页，会用到你在右侧的登录' : '在后台打开网页，不用你的登录'], ['chrome', '我的 Chrome', '仅 Claude，使用你已登录的网站'], ['desk', '操作电脑', '看屏幕、点击和打字。你在用电脑时会让开']].filter(([k]) => k !== 'chrome' || !isOff('claude')).map(([k, n, d]) => `<div><div class="g">${n}<small>${d}</small></div>${k === 'browser' && W.can ? '<button class="btn sm" id="wwipe">清除登录</button>' : ''}<input type="checkbox" data-tool="${k}" ${c.tools?.[k] ? 'checked' : ''}></div>`).join('')}</div>
-  <h3>通用</h3><div class="set"><div><div class="g">自动标题<small>由 GPT 根据开头生成</small></div><input type="checkbox" id="att" ${c.autoTitle !== false ? 'checked' : ''}></div>${P.map((p) => `<div><div class="g">${LABEL[p]} 权限</div><select data-dp="${p}">${['edit', 'full', ...(c.askMode ? ['ask'] : [])].map((v) => `<option value="${v}" ${permOf(p) === v ? 'selected' : ''}>${PERM[v][0]}</option>`).join('')}</select></div>`).join('')}<div><div class="g">显示“逐步确认”</div><input type="checkbox" id="askm" ${c.askMode ? 'checked' : ''}></div><div><div class="g">外观</div><span class="sg">${[['auto', '跟随系统'], ['light', '浅色'], ['dark', '深色']].map(([v, n]) => `<button data-g="theme" data-v="${v}" class="${th === v ? 'on' : ''}">${n}</button>`).join('')}</span></div><div><div class="g">同步对话</div><button class="btn sm" data-g="scan">立即同步</button></div></div></div>`;
+  <h3>通用</h3><div class="set"><div><div class="g">自动标题<small>由 GPT 根据开头生成</small></div><input type="checkbox" id="att" ${c.autoTitle !== false ? 'checked' : ''}></div>${P.map((p) => `<div><div class="g">${LABEL[p]} 权限</div><select data-dp="${p}">${['edit', 'full', ...(c.askMode ? ['ask'] : [])].map((v) => `<option value="${v}" ${permOf(p) === v ? 'selected' : ''}>${PERM[v][0]}</option>`).join('')}</select></div>`).join('')}<div><div class="g">显示“逐步确认”</div><input type="checkbox" id="askm" ${c.askMode ? 'checked' : ''}></div><div><div class="g">外观</div><span class="sg">${[['auto', '跟随系统'], ['light', '浅色'], ['dark', '深色']].map(([v, n]) => `<button data-g="theme" data-v="${v}" class="${th === v ? 'on' : ''}">${n}</button>`).join('')}</span></div><div><div class="g">自动备份<small id="bkn"></small></div><button class="btn sm" id="bkdir">打开文件夹</button><button class="btn sm" id="bkgo">立即备份</button></div><div><div class="g">同步对话</div><button class="btn sm" data-g="scan">立即同步</button></div></div></div>`;
   const y = V._set || 0; V.scrollTop = y; const save = async (o) => { try { S.cfg = await api('/api/config', o); return true; } catch (e) { toast('未能存储：' + e.message); return false; } };
   const deb = (fn) => { let t; return (e) => { clearTimeout(t); t = setTimeout(() => fn(e), 600); }; };
   const rules = (k, v, quiet) => save({ rules: { ...S.cfg.rules, [k]: v } }).then((ok) => { if (ok && !quiet) toast('已存储'); });
   V.querySelectorAll('[data-tool]').forEach((b) => { b.onchange = () => save({ tools: { ...S.cfg.tools, [b.dataset.tool]: b.checked } }).then((ok) => ok && toast('下一条消息起生效')); });
+  V.querySelectorAll('[data-say]').forEach((s) => { s.onchange = () => { localStorage['say' + s.dataset.say] = JSON.stringify(s.value); }; }); V.querySelectorAll('[data-try]').forEach((b) => { b.onclick = safe(() => startRead([{ t: b.dataset.try === 'Zh' ? '你好，茶已经备好了。今天想聊点什么？' : 'Good evening. Tea is ready. What shall we talk about today?', r: null }])); });
+  if ($('#bkn')) { const say = (l) => { const n = $('#bkn'); if (n) n.textContent = l.length ? `上次 ${new Date(l.at(-1).at).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}，保留最近 3 份` : '每天一次，保留最近 3 份'; }; api('/api/backup').then(say).catch(() => {}); $('#bkgo').onclick = safe(async (e) => { const b = e.target; b.disabled = true; try { say(await api('/api/backup', {})); toast('已备份'); } finally { b.disabled = false; } }); $('#bkdir').onclick = safe(() => api('/api/backup', { show: true })); }
   if ($('#wwipe')) $('#wwipe').onclick = async (e) => { e.target.disabled = true; const live = W.tabs.some((t) => t.live), t = live ? null : { id: 'wipe' + Date.now() }; if (t) { wsay(`open ${t.id} about:blank`); await new Promise((r) => setTimeout(r, 2500)); } wsay('clear'); await new Promise((r) => setTimeout(r, 800)); if (t) wsay('close ' + t.id); e.target.disabled = false; };
   $('#r0').oninput = deb((e) => rules('*', e.target.value, true)); $('#r0').onchange = (e) => rules('*', e.target.value);
   if (hasProj) { $('#r1').oninput = deb((e) => rules(rp, e.target.value, true)); $('#r1').onchange = (e) => rules(rp, e.target.value); $('#rps').onchange = (e) => { S.rp = e.target.value; settings(); }; api('/api/rules?key=' + encodeURIComponent(rp)).then((r) => { const f = $('#rf'), l = (a) => a.map((x) => `${esc(x.file)}`).join('、'); if (f) f.innerHTML = [r.project.length ? '项目文件：' + l(r.project) : '', r.global.length ? '全局文件：' + l(r.global) : ''].filter(Boolean).join('<br>'); }).catch(() => {}); }
@@ -650,7 +657,7 @@ V.addEventListener('change', safe(async (e) => {
 /* ── 右侧面板 ──
    一排标签，能放网页和文件。网页、PDF、图片、视频由窗口外壳画在 #wspot 的位置上（live 的标签），文字类文件画在 #wdoc 里。
    外壳画的东西盖在界面上面，所以弹出菜单时要把它挪开。 */
-for (const [k, i] of Object.entries({ new: 'plus', hide: 'x', back: 'back', fwd: 'fwd', reload: 'reload', out: 'out', show: 'folder', app: 'out' })) $(`#web [data-wb=${k}]`).innerHTML = IC[i];
+for (const [k, i] of Object.entries({ new: 'plus', hide: 'x', back: 'back', fwd: 'fwd', reload: 'reload', out: 'out', show: 'folder', app: 'out', give: 'give', read: 'say' })) document.querySelectorAll(`#web [data-wb=${k}]`).forEach((b) => { b.innerHTML = IC[i]; });
 const wsay = (s) => HOST?.postMessage('web ' + s), wcur = () => W.tabs.find((t) => t.id === W.cur), blank = (t) => t.k === 'web' && !t.url, wq = (o) => new URLSearchParams(Object.entries(o).filter(([, v]) => v)).toString();
 const hits = (e, r) => { if (!e || e.hidden) return false; const b = e.getBoundingClientRect(); return b.width > 0 && b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom; };
 let spotWas = ''; function spot() {
@@ -697,7 +704,7 @@ const TI = (t) => t.k === 'doc' ? t.m?.kind === 'dir' ? IC.folder : IC.txt : t.i
 function drawWeb() { const L = $('#wlist'), x = L.scrollLeft, had = L.dataset.cur; L.innerHTML = W.tabs.map((t) => `<div class="wtab${t.id === W.cur ? ' on' : ''}" role="tab" aria-selected="${t.id === W.cur}" data-tab="${esc(t.id)}" title="${esc(t.path || t.title || t.url || '新标签')}">${t.busy ? '<i class="spin"></i>' : TI(t)}<span>${esc(t.title || t.url.replace(/^https?:\/\/(www\.)?/, '') || '新标签')}</span><button data-shut="${esc(t.id)}" title="关闭 (Ctrl+W)">${IC.x}</button></div>`).join(''); L.scrollLeft = x; if (had !== W.cur) { L.dataset.cur = W.cur; $('.on', L)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } wbar(); drawDoc(); spot(); }
 function wbar() {
   const t = wcur(); if (!t) return; const file = !!t.path, i = $('#wurl'), B = (k) => $(`#wbar [data-wb=${k}]`); $('#wnav').hidden = file; $('#wfile').hidden = !file;
-  if (file) { const n = t.path.replace(/[\\/]$/, '').split(/[\\/]/), name = n.pop(); $('#wpath').innerHTML = `<small>${esc(n.slice(-2).join(' / '))}${n.length ? ' / ' : ''}</small>${esc(name)}`; $('#wpath').title = t.path; const s = B('src'); s.hidden = !['md', 'csv'].includes(t.m?.kind); s.textContent = t.src ? '预览' : '源码'; return; }
+  if (file) { const n = t.path.replace(/[\\/]$/, '').split(/[\\/]/), name = n.pop(); $('#wpath').innerHTML = `<small>${esc(n.slice(-2).join(' / '))}${n.length ? ' / ' : ''}</small>${esc(name)}`; $('#wpath').title = t.path; const s = B('src'); s.hidden = !['md', 'csv'].includes(t.m?.kind); s.textContent = t.src ? '预览' : '源码'; B('read').hidden = !(t.m && (['md', 'doc', 'slides'].includes(t.m.kind) && !t.src || t.m.kind === 'text' && !known(lang(t.path)))); return; }
   if (document.activeElement !== i) i.value = t.url; i.title = t.title || ''; B('back').disabled = !t.back; B('fwd').disabled = !t.fwd; B('out').disabled = B('reload').disabled = blank(t); B('reload').title = t.busy ? '停止' : '刷新'; B('reload').innerHTML = t.busy ? IC.x : IC.reload;
   const c = W.use && S.convs.find((x) => x.id === W.use), l = $('#wlamp'); l.hidden = !c?.busy; l.title = c ? `${LABEL[c.area]} 正在使用` : '';
 }
@@ -731,7 +738,7 @@ function webKey(k, shift) { const t = wcur(); if (k === 'j') return W.on ? hideW
 $('#wform').onsubmit = safe(async (e) => { e.preventDefault(); const v = $('#wurl').value.trim(), t = wcur(); if (!v || !t) return; $('#wurl').blur(); if (/^[\\/]{2}/.test(v)) return toast('网络共享里的文件请用默认程序打开'); if (isLocal(v)) return openFile(v); t.url = toUrl(v); t.icon = t.title = ''; launch(t); pickTab(t); }); $('#wurl').onfocus = (e) => e.target.select(); $('#wurl').onblur = wbar; $('#wurl').onkeydown = (e) => { if (e.key === 'Escape') { e.stopPropagation(); e.target.blur(); } };
 $('#wlist').onclick = (e) => { const x = e.target.closest('[data-shut]'), b = e.target.closest('[data-tab]'), t = W.tabs.find((y) => y.id === (x ? x.dataset.shut : b?.dataset.tab)); if (t) x ? closeTab(t) : pickTab(t); }; $('#wlist').onwheel = (e) => { if (!e.deltaX) e.currentTarget.scrollLeft += e.deltaY; }; $('#wlist').onauxclick = (e) => { const t = e.button === 1 && W.tabs.find((y) => y.id === e.target.closest('[data-tab]')?.dataset.tab); if (t) closeTab(t); };
 $('#web').addEventListener('click', safe(async (e) => {
-  const b = e.target.closest('[data-wb]')?.dataset.wb, t = wcur(); if (!b) return; if (b === 'hide') return hideWeb(); if (b === 'new') return newTab(); if (b === 'src') { t.src = !t.src; D.scrollTop = 0; return drawWeb(); }
+  const b = e.target.closest('[data-wb]')?.dataset.wb, t = wcur(); if (!b) return; if (b === 'hide') return hideWeb(); if (b === 'new') return newTab(); if (b === 'src') { t.src = !t.src; D.scrollTop = 0; return drawWeb(); } if (b === 'give') return give(t); if (b === 'read') return readEl(D, { box: D, from: true });
   if (b === 'show' || b === 'app') { const r = await api('/api/open-path', { path: t.path, show: b === 'show' }); if (b === 'app' && r.shown) toast('这个文件会直接运行，只在文件夹里选中了它'); return; } if (t.live) wsay(`${b === 'reload' && t.busy ? 'stop' : b} ${t.id}`);
 }));
 D.onclick = safe(async (e) => {
@@ -783,20 +790,89 @@ addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !e.isComposing && !$('#dlg').open && !e.defaultPrevented) {
     const T = e.target; if (T.id === 'q') { if (T.value) { T.value = ''; T.oninput({ target: T }); } else T.blur(); return; }
     if ($('#at') && !$('#at').hidden) { at = null; $('#at').hidden = true; return; }
-    if (!$('#pop').hidden) { $('#pop').hidden = true; return; }
+    if (!$('#pop').hidden) { $('#pop').hidden = true; return; } if (F) return closeFind();
     if (document.body.classList.contains('showside')) { closeDrawer(); top(); return; }
     if (R) { endVoice(R); return; } if (Q) { closeQ(); return; }
     if (S.edit) { endEdit(); return; } if (T.matches?.('input,select,textarea') && T.id !== 'in') return;      // 在别处打字时不要误停回复
     if (S.page === 'chat' && S.d?.live.busy) { safe(api)('/api/stop', { conv: S.id }); return; }
   }
-  if (!e.ctrlKey || e.shiftKey || e.altKey) return; const k = e.key.toLowerCase(); if (k === 'm' && S.page === 'chat') { e.preventDefault(); mic(false, Q || undefined); } if (k === 'b') { e.preventDefault(); toggleSide(); } if (W.can && (k === 'j' || W.on && 'twl'.includes(k) || W.on && k === 'tab')) { e.preventDefault(); webKey(k); } if (k === 'k') { e.preventDefault(); $('#pop').hidden = true; if (narrow()) document.body.classList.add('showside'); else document.body.classList.remove('noside'); top(); $('#q').focus(); $('#q').select(); }
+  if (!e.ctrlKey || e.shiftKey || e.altKey) return; const k = e.key.toLowerCase(); if (k === 'f' && S.page === 'chat' && S.d && !$('#dlg').open) { e.preventDefault(); openFind(); } if (k === 'e' && !$('#dlg').open) { e.preventDefault(); readKey(); } if (k === 'm' && S.page === 'chat') { e.preventDefault(); mic(false, Q || undefined); } if (k === 'b') { e.preventDefault(); toggleSide(); } if (W.can && (k === 'j' || W.on && 'twl'.includes(k) || W.on && k === 'tab')) { e.preventDefault(); webKey(k); } if (k === 'k') { e.preventDefault(); $('#pop').hidden = true; if (narrow()) document.body.classList.add('showside'); else document.body.classList.remove('noside'); top(); $('#q').focus(); $('#q').select(); }
 });
+
+/* ── 朗读 ── */
+let RD = null;
+const readOpts = () => ({ zh: stored('sayZh', 'Xiaoxiao'), en: stored('sayEn', 'Sonia'), rate: stored('sayRate', 1) });
+/** 念一块画面。from：从现在看得见的地方念起。再点同一条就是停。 */
+function readEl(el, o = {}) {
+  if (RD && RD.seq && RD.seq === o.seq && RD.id === o.id) return stopRead(); if (!el) return; const l = gather(el); let i = 0;
+  if (o.from) { const y = o.box.getBoundingClientRect().top; i = Math.max(0, l.findIndex((x) => x.r.getBoundingClientRect().bottom > y + 4)); } return startRead(l, { ...o, i });
+}
+async function startRead(items, o = {}) {
+  if (!items.length) return toast('没有能念的文字'); if (RD) stopRead(true); const r = RD = { ...o, key: Math.random().toString(36).slice(2), items, i: o.i || 0, on: true, wait: true }; drawRead();
+  try { await api('/api/say', { op: 'play', id: r.key, items: items.map((x) => x.t), blocks: items.map((x) => x.b ?? 0), i: r.i, ...readOpts() }); } catch (e) { if (RD === r) stopRead(true); throw e; }
+  r.t = setTimeout(() => { if (RD === r && r.wait) { stopRead(); toast('朗读没有响应，请检查网络'); } }, 20000);
+}
+function stopRead(quiet) { const r = RD; if (!r) return; RD = null; clearTimeout(r.t); HL?.delete('said'); if (r.key) api('/api/say', { op: 'stop', id: r.key }).catch(() => {}); if (!quiet) drawRead(); }
+const readGo = (k) => safe(async () => {
+  const r = RD; if (!r) return; if (k === 'pause') { r.on = r.wait = false; drawRead(); return api('/api/say', { op: 'pause', id: r.key }); }
+  if (k === 'prev') r.i = Math.max(0, r.i - 1); if (k === 'next') { if (r.i >= r.items.length - 1) return; r.i++; } r.on = r.wait = true; spotRead(); drawRead(); return api('/api/say', { op: 'go', id: r.key, i: r.i, rate: readOpts().rate });
+})();
+/** 标出正在念的那句，跑出画面就跟过去；你自己翻走了就不拉你回来。 */
+function spotRead(follow = true) {
+  const x = RD?.items[RD.i]; if (!x?.r || !x.r.startContainer.isConnected || x.r.collapsed) return HL?.delete('said'); HL?.set('said', new Highlight(x.r)); if (!follow) return;
+  const B = RD.box || V, v = B.getBoundingClientRect(), a = x.r.getBoundingClientRect(); if (!a.height || Date.now() - (RD.hand || 0) < 6000) return; if (a.top < v.top + 20 || a.bottom > v.bottom - 30) { stick = false; B.scrollTo({ top: B.scrollTop + a.top - v.top - v.height * .3, behavior: 'smooth' }); }
+}
+for (const B of [V, D]) B.addEventListener('wheel', () => { if (RD) RD.hand = Date.now(); }, { passive: true });
+function drawRead() {
+  const B = $('#rd'), r = RD; B.hidden = !r; if (!r) { B.innerHTML = ''; return; } const n = r.items.length, b = (k, ic, t) => `<button class="ic" data-r="${k}" title="${t}">${ic}</button>`;
+  B.innerHTML = `<div>${b('prev', IC.prev, '上一句')}${r.on ? b('pause', r.wait ? '<i class="spin"></i>' : IC.pause, '暂停 (Ctrl+E)') : b('go', IC.play, '继续 (Ctrl+E)')}${b('next', IC.next, '下一句')}<span>${r.i + 1} / ${n}</span><button class="rt" data-r="rate" title="速度">${readOpts().rate}×</button>${b('stop', IC.x, '停止')}</div>`;
+}
+$('#rd').onclick = (e) => { const b = e.target.closest('[data-r]'), k = b?.dataset.r; if (!RD || !k) return; if (k === 'stop') return stopRead(); if (k !== 'rate') return readGo(k);
+  const v = readOpts().rate; pop(b, RATES.map((x) => `<button class="i" data-v="${x}"><span>${x}×</span>${x === v ? IC.check : ''}</button>`).join(''), (d) => { localStorage.sayRate = d.v; if (RD?.on) readGo('go'); else drawRead(); }); };
+function onSay(e) {
+  const r = RD; if (!r || e.id !== r.key) return; clearTimeout(r.t); if (e.k === 'at') { if (!r.on) return; r.i = e.i; r.wait = false; spotRead(); return drawRead(); }
+  if (e.k === 'end') return stopRead(); if (e.k === 'error') { stopRead(); toast(/network|synthesis/.test(e.error) ? '朗读需要联网' : '朗读出错了：' + e.error); }
+}
+/** Ctrl+E：选了字就念选的；正在念就暂停或继续；都没有就念最后一条回复。 */
+const readKey = () => safe(async () => {
+  const s = Q ? Q.raw || Q.text : getSelection().toString(); if (s.trim() && (!RD || RD.said !== s)) return startRead(sentences(s).map(([a, b]) => ({ t: s.slice(a, b).replace(/\s+/g, ' '), r: null })), { said: s });
+  if (RD) return readGo(RD.on ? 'pause' : 'go'); if (S.page !== 'chat') return; const l = [...V.querySelectorAll('.mw[data-s]')].at(-1); if (l) return readEl(l.querySelector('.a'), { id: S.id, seq: +l.dataset.s });
+})();
+/** 右边正看着的文件或网页，写进输入框，接着打字就行。 */
+function give(t) {
+  const s = t.path ? `@${/\s/.test(t.path) ? `"${t.path}"` : t.path}` : t.url; if (!s) return; if (S.page !== 'chat') { S.page = 'chat'; draw(); } const i = $('#in'); if (!i) return;
+  const a = i.selectionStart, lead = a && !/\s$/.test(i.value.slice(0, a)) ? ' ' : ''; i.setRangeText(lead + s + ' ', a, i.selectionEnd, 'end'); i.focus(); i.oninput();
+}
+
+/* ── 对话里查找 ── */
+let F = null; const FD = $('#fd'), FQ = $('#fq'); FD.querySelectorAll('[data-f]').forEach((b) => { b.innerHTML = { 1: IC.down, '-1': IC.down, 0: IC.x }[b.dataset.f]; });
+/** 右边正看着文件、也刚点过它，就在文件里找；否则在这段对话里找，没显示出来的旧消息也算。 */
+function openFind() {
+  const doc = W.on && wcur()?.k === 'doc' && $('#web').contains(document.activeElement), s = getSelection().toString().trim(), box = doc ? D : V; F = { doc, id: S.id, hits: [], i: -1, n: 0 }; FD.hidden = false; const v = box.getBoundingClientRect(); FD.style.top = v.top + 10 + 'px'; FD.style.right = innerWidth - v.right + 18 + 'px';
+  FQ.placeholder = doc ? '在文件中查找' : '在对话中查找'; if (s && s.length < 60 && !s.includes('\n')) FQ.value = s; FQ.focus(); FQ.select(); if (FQ.value) findNow();
+}
+function closeFind() { if (!F) return; F = null; FD.hidden = true; HL?.delete('found'); HL?.delete('foundon'); $('#in')?.focus({ preventScroll: true }); }
+const findNow = safe(async () => {
+  const f = F, q = FQ.value.trim(), n = ++f.n; if (!q) { f.hits = []; f.i = -1; return showFind(); } const l = f.doc ? spotsOf(D, q) : await api(`/api/find?id=${encodeURIComponent(f.id)}&q=${encodeURIComponent(q)}`);
+  if (F !== f || n !== f.n) return; f.q = q; f.hits = l; if (!l.length) { f.i = -1; return showFind(); } f.i = f.doc ? 0 : l.length - 1; return goFind(0);
+});
+const showFind = () => { $('#fn').textContent = F.hits.length ? `${F.i + 1} / ${F.hits.length}` : FQ.value.trim() ? '没有找到' : ''; if (!F.hits.length) { HL?.delete('found'); HL?.delete('foundon'); } };
+const goFind = safe(async (d) => {
+  const f = F; if (!f?.hits.length) return; f.i = (f.i + d + f.hits.length) % f.hits.length; showFind(); if (f.doc) { HL?.set('found', new Highlight(...f.hits)); return toSpot(f.hits[f.i], D); }
+  const seq = f.hits[f.i]; let el = $(`#view [data-s="${seq}"]`); if (!el) { await open(f.id, seq); if (F !== f) return; el = $(`#view [data-s="${seq}"]`); FQ.focus({ preventScroll: true }); } if (!el) return; el.classList.remove('long'); stick = false;
+  const l = spotsOf(el, f.q); HL?.set('found', new Highlight(...l)); if (l[0]) toSpot(l[0], V); else el.scrollIntoView({ block: 'center' });
+});
+function toSpot(r, B) { HL?.set('foundon', new Highlight(r)); const v = B.getBoundingClientRect(), a = r.getBoundingClientRect(); if (a.top < v.top + 60 || a.bottom > v.bottom - 30) B.scrollTop += a.top - v.top - v.height * .4; }
+let ft; FQ.oninput = () => { clearTimeout(ft); ft = setTimeout(findNow, 200); }; FD.onsubmit = (e) => e.preventDefault();
+// 对话从最新的往旧找，文件从头往后找
+FQ.onkeydown = (e) => { if (e.isComposing) return; if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); return closeFind(); } if (e.key === 'Enter') { e.preventDefault(); const f = F; clearTimeout(ft); if (f.q !== FQ.value.trim()) return findNow(); goFind(f.doc !== e.shiftKey ? 1 : -1); } };
+FD.onclick = (e) => { const b = e.target.closest('[data-f]'); if (b) +b.dataset.f ? goFind(+b.dataset.f) : closeFind(); };
 
 /* ── 实时更新 ── */
 let rt; const refresh = () => { clearTimeout(rt); rt = setTimeout(async () => { S.convs = await api('/api/convs').catch(() => S.convs); if (S.d) { const c = S.convs.find((x) => x.id === S.id); if (c) for (const k of ['title', 'pinned', 'project']) S.d.conv[k] = c[k]; if (S.page === 'chat') top(); } side(); }, 250); };
 let pend = false; const paint = () => { if (pend) return; pend = true; setTimeout(() => { pend = false; const t = performance.now(); live(); cost = performance.now() - t; }, Math.min(400, Math.max(60, cost * 4))); }; let cost = 0;
 function on(e) {
-  if (e.t === 'ear') return FarEar.on(e); if (e.t === 'web') return void lend(e); if (W.use) setTimeout(wbar);
+  if (e.t === 'say') return onSay(e); if (e.t === 'ear') return FarEar.on(e); if (e.t === 'web') return void lend(e); if (W.use) setTimeout(wbar);
   if (e.t === 'limits') { applyLim({ [e.provider]: e.data }); return; }
   if (e.t === 'scan') { S.scan = e.state; if (e.state.running) side(); else { refresh(); } if (e.updated !== undefined) refresh(); return; }
   if (e.t === 'models') { delete MODELS[e.provider]; loadModels(e.provider).then(() => { if (S.page === 'chat') { ctl(); top(); } }); if (e.fresh.length) toast(`新模型 · ${e.fresh.slice(0, 3).join('、')}`); return; }
