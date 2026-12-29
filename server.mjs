@@ -6,6 +6,7 @@ import { execFile, spawn } from 'node:child_process';
 import { Hub } from './lib/hub.mjs';
 import { openApp } from './lib/openapp.mjs';
 import { WebLink } from './lib/web.mjs';
+import { RUNS } from './lib/peek.mjs';
 import { DATA, ROOT, PROVIDERS, LABEL, isDir, killTree } from './lib/util.mjs';
 
 const PUB = path.join(ROOT, 'public'), UP = path.join(DATA, 'uploads'), VO = path.join(DATA, 'voice');
@@ -23,6 +24,8 @@ const GET = {
   '/api/note': async (p) => hub.note(p.get('id'), Number(p.get('seq'))),
   '/api/export': async (p) => hub.export(p.get('id')),
   '/api/files': async (p) => hub.files({ conv: p.get('conv'), cwd: p.get('cwd') }),
+  '/api/peek': async (p) => hub.peek({ path: p.get('path'), conv: p.get('conv'), cwd: p.get('cwd'), base: p.get('base') }),
+  '/api/stat': async (p) => { const s = hub.fileAt({ path: p.get('path') })?.stat; return { mtime: s?.mtimeMs ?? 0 }; },
   '/api/rules': async (p) => hub.ruleFiles(p.get('key')),
   '/api/models': async (p) => (await hub.models(p.get('provider'), p.get('fresh') === '1')).map((m) => ({ ...m, limit: hub.ctxLimit(p.get('provider'), m.id) })),
   '/api/usage': async (p) => hub.usage({ days: p.has('days') ? Number(p.get('days')) || 0 : 30 }),
@@ -72,6 +75,9 @@ const POST = {
   '/api/scan': async () => { hub.scan(); return {}; },
   '/api/tidy': async (b) => hub.voice(b),
   '/api/open': async (b) => { const c = hub.q.conv.get(b.conv), d = c && hub.dirOf(c); if (d && isDir(d)) spawn('explorer.exe', [d], { detached: true, stdio: 'ignore' }).unref(); return {}; },
+  // 用默认程序打开，或在文件夹里选中。双击就会运行的那类只选中，不打开
+  '/api/open-path': async (b) => { const h = hub.fileAt({ path: b.path }); if (!h) throw new Error('找不到这个文件'); const show = !h.stat.isDirectory() && (b.show || RUNS.test(h.path)); spawn('explorer.exe', show ? [`/select,"${h.path}"`] : [`"${h.path}"`], { detached: true, stdio: 'ignore', windowsVerbatimArguments: true }).unref(); return { shown: show }; },
+  '/api/pick-file': async () => new Promise((ok) => execFile('powershell.exe', ['-NoProfile', '-STA', '-Command', `[Console]::OutputEncoding=[Text.Encoding]::UTF8; Add-Type -AssemblyName System.Windows.Forms; $o=New-Object Windows.Forms.Form -Property @{TopMost=$true}; $d=New-Object Windows.Forms.OpenFileDialog; if($d.ShowDialog($o) -eq 'OK'){$d.FileName}`], { windowsHide: true, timeout: 6e5 }, (e, s) => ok({ path: String(s || '').trim() }))),
   '/api/pick': async () => new Promise((ok) => execFile('powershell.exe', ['-NoProfile', '-STA', '-Command', `[Console]::OutputEncoding=[Text.Encoding]::UTF8; Add-Type -AssemblyName System.Windows.Forms; $o=New-Object Windows.Forms.Form -Property @{TopMost=$true}; $d=New-Object Windows.Forms.FolderBrowserDialog; $d.Description='选择项目文件夹'; if($d.ShowDialog($o) -eq 'OK'){$d.SelectedPath}`], { windowsHide: true, timeout: 180000 }, (e, o) => ok({ path: String(o || '').trim() }))),
 };
 const RAW = {
@@ -100,6 +106,7 @@ const server = http.createServer(async (q, r) => {
     }
     if (GET[u.pathname]) { const o = await GET[u.pathname](u.searchParams); return o ? send(200, o) : send(404, { error: '找不到这个对话' }); }
     if (u.pathname.startsWith('/up/')) { const f = path.join(UP, path.basename(u.pathname)); return fs.statSync(f, { throwIfNoEntry: false })?.isFile() && TYPES[path.extname(f)] ? send(200, fs.readFileSync(f), TYPES[path.extname(f)]) : send(404, {}); }
+    if (u.pathname === '/pic') { const h = hub.fileAt({ path: u.searchParams.get('p'), base: u.searchParams.get('base') }), t = h?.stat.isFile() && h.stat.size < 4e7 && /\.(png|jpe?g|webp|gif)$/i.test(h.path) && TYPES[path.extname(h.path).toLowerCase()]; return t ? send(200, fs.readFileSync(h.path), t) : send(404, {}); }
     if (u.pathname === '/img') { const f = hub.picFile(u.searchParams.get('c'), u.searchParams.get('s'), u.searchParams.get('p')); return f ? send(200, fs.readFileSync(f), TYPES[path.extname(f).toLowerCase()]) : send(404, {}); }
     const f = path.join(PUB, path.normalize(u.pathname === '/' ? '/index.html' : decodeURIComponent(u.pathname)));
     if (!f.startsWith(PUB + path.sep) || !fs.statSync(f, { throwIfNoEntry: false })?.isFile()) return send(404, { error: 'not found' });

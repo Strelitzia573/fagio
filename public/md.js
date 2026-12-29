@@ -1,4 +1,5 @@
 // 小型 Markdown 渲染：先转义再排版，模型输出里的 HTML 不会被执行；链接只放行 http(s)。
+import { isPath } from './paths.js';
 import { highlight, known, langName } from './hl.js';
 import katex from './katex/katex.mjs';
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -16,7 +17,7 @@ let english = false, depth = 0;      // 整条回复都在讲英语时，单个�
 function inline(s) {
   // 占位符只认自己发的编号；链接地址里一律还原成原文，不把 HTML 展开进属性
   const keep = [], raw = [], hold = (h, r) => { raw.push(r); return `\u0000${keep.push(h) - 1}\u0000`; }, plain = (t) => t.replace(/\u0000(\d+)\u0000/g, (_, n) => raw[n] ?? '').replace(/\u0000/g, '');
-  s = s.replace(/(`+)([\s\S]*?[^`])\1(?!`)/g, (a, _, c) => { c = c.trim(); return hold(`<code${prose(c) || english && /^[A-Za-z]+([-'’. ]+[A-Za-z]+)*\.?$/.test(c) ? ' class="say"' : ''}>${esc(c)}</code>`, a); });
+  s = s.replace(/(`+)([\s\S]*?[^`])\1(?!`)/g, (a, _, c) => { c = c.trim(); return hold(`<code${isPath(c) ? ' class="fp"' : prose(c) || english && /^[A-Za-z]+([-'’. ]+[A-Za-z]+)*\.?$/.test(c) ? ' class="say"' : ''}>${esc(c)}</code>`, a); });
   s = s.replace(/\$\$([^\u0000]+?)\$\$|\\\[([^\u0000]+?)\\\]/g, (a, x, y) => hold(tex(x ?? y, true), a)).replace(/\\\(([^\u0000]+?)\\\)/g, (a, x) => hold(tex(x, false), a));
   // 单个 $ 也可能是钱或变量名：两边不能有空格，后面不能跟数字，里面不能有中文
   s = s.replace(/(^|[^\\$\w])\$(?![\s$])([^$\n\u0000\u4e00-\u9fff]*?[^\s$\\])\$(?![\w$])/g, (a, b, x) => b + hold(tex(x, false), a.slice(b.length)));

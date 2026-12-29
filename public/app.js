@@ -1,12 +1,15 @@
 import { fixer, namesFrom, terms } from './names.js';
 import { md, esc, diff, code, plain } from './md.js';
 import { quote, said } from './quote.js';
+import { body, row, toUrl, isLocal, fromFile } from './panel.js';
 import { KIND, kindOf, shapeOf, brief, past, story, noteOf } from './tool.js';
 const $ = (s, r = document) => r.querySelector(s), ALL = ['claude', 'codex', 'agy'], ORDER = ['claude', 'agy', 'codex'], LABEL = { claude: 'Claude', codex: 'GPT', agy: 'Gemini' };
 /** 正在用的几家。停用的不在里面，过去的用量和对话仍用 ALL、ORDER 显示。 */
 let P = ALL; const isOff = (p) => !!S.cfg?.off?.[p];
 const I = (d) => `<svg viewBox="0 0 24 24">${d}</svg>`;
-const IC = { globe: I('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c5 5 5 12 0 17M12 3.5c-5 5-5 12 0 17"/>'), fwd: I('<path d="M5 12h14M13 6l6 6-6 6"/>'), reload: I('<path d="M19 12a7 7 0 1 1-2.2-5.100M19.500 4v4h-4"/>'), x: I('<path d="m6 6 12 12M18 6 6 18"/>'), side: I('<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/>'), plus: I('<path d="M12 5v14M5 12h14"/>'), search: I('<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4-4"/>'), chev: I('<path d="m9 6 6 6-6 6"/>'), down: I('<path d="m6 9 6 6 6-6"/>'), chart: I('<path d="M5 20V11M12 20V4M19 20v-6"/>'), gear: I('<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>'), mic: I('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'), up: I('<path d="M12 19V5M6 11l6-6 6 6"/>'), stop: I('<rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/>'), img: I('<rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="10" r="1.5"/><path d="m4 17 5-4 4 3 3-2 4 3"/>'), dots: I('<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>'), check: I('<path d="m5 12 5 5 9-10"/>'), shield: I('<path d="M12 3 5 6v5c0 5 3 8 7 10 4-2 7-5 7-10V6z"/>'), chat: I('<path d="M5 5h14a1.500 1.500 0 0 1 1.500 1.500v9a1.500 1.500 0 0 1-1.500 1.500h-7l-4.500 3.500V17H5a1.500 1.500 0 0 1-1.500-1.500v-9A1.500 1.500 0 0 1 5 5z"/>'), out: I('<path d="M14 4h6v6M20 4l-9 9M18 14v4.500a1.500 1.500 0 0 1-1.500 1.500h-11A1.500 1.500 0 0 1 4 18.500v-11A1.500 1.500 0 0 1 5.500 6H10"/>'), copy: I('<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>'), txt: I('<path d="M4 6h16M4 12h16M4 18h10"/>'), fork: I('<circle cx="6" cy="5" r="2.2"/><circle cx="18" cy="5" r="2.2"/><circle cx="12" cy="19" r="2.2"/><path d="M6 7.2v1.3a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3V7.200M12 11.500v5.300"/>'), save: I('<path d="M12 4v11M7.500 11 12 15.500 16.500 11M5 20h14"/>'), rule: I('<path d="M6 4h9l4 4v12H6zM9.500 11h6M9.500 15h6"/>'), pin: I('<path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7"/>'), pen: I('<path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/>'), box: I('<path d="M4 5h16v4H4zM6 9v10h12V9M10 13h4"/>'), back: I('<path d="m15 6-6 6 6 6"/>'), folder: I('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'), undo: I('<path d="M9 7 4 12l5 5M4 12h11a5 5 0 0 1 0 10h-2"/>'), goal: I('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/>') };
+const IC = { panel: I('<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M14.500 4v16"/>'), globe: I('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c5 5 5 12 0 17M12 3.5c-5 5-5 12 0 17"/>'), fwd: I('<path d="M5 12h14M13 6l6 6-6 6"/>'), reload: I('<path d="M19 12a7 7 0 1 1-2.2-5.100M19.500 4v4h-4"/>'), x: I('<path d="m6 6 12 12M18 6 6 18"/>'), side: I('<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/>'), plus: I('<path d="M12 5v14M5 12h14"/>'), search: I('<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4-4"/>'), chev: I('<path d="m9 6 6 6-6 6"/>'), down: I('<path d="m6 9 6 6 6-6"/>'), chart: I('<path d="M5 20V11M12 20V4M19 20v-6"/>'), gear: I('<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>'), mic: I('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'), up: I('<path d="M12 19V5M6 11l6-6 6 6"/>'), stop: I('<rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/>'), img: I('<rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="10" r="1.5"/><path d="m4 17 5-4 4 3 3-2 4 3"/>'), dots: I('<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>'), check: I('<path d="m5 12 5 5 9-10"/>'), shield: I('<path d="M12 3 5 6v5c0 5 3 8 7 10 4-2 7-5 7-10V6z"/>'), chat: I('<path d="M5 5h14a1.500 1.500 0 0 1 1.500 1.500v9a1.500 1.500 0 0 1-1.500 1.500h-7l-4.500 3.500V17H5a1.500 1.500 0 0 1-1.500-1.500v-9A1.500 1.500 0 0 1 5 5z"/>'), out: I('<path d="M14 4h6v6M20 4l-9 9M18 14v4.500a1.500 1.500 0 0 1-1.500 1.500h-11A1.500 1.500 0 0 1 4 18.500v-11A1.500 1.500 0 0 1 5.500 6H10"/>'), copy: I('<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>'), txt: I('<path d="M4 6h16M4 12h16M4 18h10"/>'), fork: I('<circle cx="6" cy="5" r="2.2"/><circle cx="18" cy="5" r="2.2"/><circle cx="12" cy="19" r="2.2"/><path d="M6 7.2v1.3a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3V7.200M12 11.500v5.300"/>'), save: I('<path d="M12 4v11M7.500 11 12 15.500 16.500 11M5 20h14"/>'), rule: I('<path d="M6 4h9l4 4v12H6zM9.500 11h6M9.500 15h6"/>'), pin: I('<path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7"/>'), pen: I('<path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/>'), box: I('<path d="M4 5h16v4H4zM6 9v10h12V9M10 13h4"/>'), back: I('<path d="m15 6-6 6 6 6"/>'), folder: I('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'), undo: I('<path d="M9 7 4 12l5 5M4 12h11a5 5 0 0 1 0 10h-2"/>'), goal: I('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/>') };
+/** 右侧面板的状态，和它里面放文件的那块。用在好几处，所以先定义。 */
+const W = { can: false, on: false, tabs: [], cur: '', dev: '', use: null, no: {}, n: 0, rect: '0,0,800,600' }; const D = $('#wdoc');
 const stored = (k, d) => { try { return JSON.parse(localStorage[k]) ?? d; } catch { return d; } };
 const S = { convs: [], projects: {}, info: {}, cfg: null, scan: {}, area: localStorage.area || 'all', nav: { v: 'home' }, show: 30, id: null, d: null, page: 'chat', draft: {}, pics: [], pick: null, hand: null, goal: false, hits: null, days: 30, metric: 'new' };
 const PERM = { ask: ['逐步确认', '每次操作前询问'], edit: ['自动编辑', '敏感操作前询问'], full: ['全自动', '不再询问，请留意重要文件'] };
@@ -22,7 +25,7 @@ const fmt = (n) => n == null ? '–' : n < 1e4 ? Math.round(n).toLocaleString() 
 const dot = (a) => `<i class="dot ${a || ''}"></i>`, base = (m) => (m || '').replace(/-(low|medium|high|xhigh|max)$/, '');
 const theme = () => { const t = localStorage.theme || 'auto'; document.documentElement.dataset.theme = t === 'auto' ? (matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light') : t; $('meta[name=theme-color]').content = getComputedStyle(document.documentElement).getPropertyValue(document.documentElement.classList.contains('bare') ? '--bg' : '--side').trim(); window.chrome?.webview?.postMessage('bg' + $('meta[name=theme-color]').content); };        // 窗口最上面那条标题栏跟着界面变色
 /* 在自己的窗口外壳里：左上角画红黄绿三个按钮，点了告诉外壳去做 */
-const HOST = window.chrome?.webview; if (HOST) { document.documentElement.classList.add('shell'); $('#lights').hidden = $('#edge').hidden = false; $('#lights').onclick = (e) => { const b = e.target.closest('[data-w]'); if (b) HOST.postMessage(b.dataset.w); }; $('#edge').onmousedown = (e) => { if (e.button === 0) HOST.postMessage('top'); }; HOST.addEventListener('message', (e) => { const s = String(e.data); if (s.startsWith('web ')) return fromShell(JSON.parse(s.slice(4))); const [z, a, w] = s.split(' '); if (w === 'web' && !W.can) { W.can = true; top(); } document.documentElement.classList.toggle('max', z === 'max'); document.documentElement.classList.toggle('away', a === 'off'); }); }
+const HOST = window.chrome?.webview; if (HOST) { document.documentElement.classList.add('shell'); $('#lights').hidden = $('#edge').hidden = false; $('#lights').onclick = (e) => { const b = e.target.closest('[data-w]'); if (b) HOST.postMessage(b.dataset.w); }; $('#edge').onmousedown = (e) => { if (e.button === 0) HOST.postMessage('top'); }; HOST.addEventListener('message', (e) => { const s = String(e.data); if (s.startsWith('web ')) return fromShell(JSON.parse(s.slice(4))); const [z, a, w] = s.split(' '); if (w === 'tabs' && !W.can) { W.can = true; document.documentElement.classList.add('wp'); wsay('closeall'); top(); } document.documentElement.classList.toggle('max', z === 'max'); document.documentElement.classList.toggle('away', a === 'off'); }); }
 const BARE = matchMedia('(display-mode: window-controls-overlay)'), skin = () => { const R = document.documentElement.classList; R.toggle('bare', BARE.matches); R.toggle('app', !BARE.matches && matchMedia('(display-mode: standalone), (display-mode: minimal-ui)').matches); theme(); }; skin(); BARE.onchange = skin; matchMedia('(prefers-color-scheme:dark)').onchange = theme;
 
 /* ── 侧栏 ── */
@@ -166,7 +169,7 @@ const downBtn = () => { const b = $('#down'); if (b) b.hidden = V.scrollHeight -
 function room() { const c = S.d.conv, k = S.pick, same = !k || k.provider === c.area, m = k && MODELS[k.provider]?.find((x) => x.id === k.model); return [same ? c.ctx : S.hand?.stats?.tokens ?? null, m?.limit || (same ? c.limit : null)]; }
 function top() {
   const T = $('#top'), c = S.d?.conv, hid = narrow() ? !document.body.classList.contains('showside') : document.body.classList.contains('noside'), sb = hid ? `<button class="ic" data-x="side" title="展开侧栏 (Ctrl+B)">${IC.side}</button>` : '';
-  document.body.classList.toggle('home', S.page === 'chat' && !c); const wb = W.can && !W.on ? `<button class="ic" data-x="web" title="浏览器 (Ctrl+J)">${IC.globe}</button>` : '';
+  document.body.classList.toggle('home', S.page === 'chat' && !c); const wb = W.can && !W.on ? `<button class="ic" data-x="web" title="侧边面板 (Ctrl+J)">${IC.panel}</button>` : '';
   if (S.page !== 'chat') { T.innerHTML = `${sb}<button class="chip" data-x="back">${IC.back}回到对话</button>`; return; }
   if (!c) { T.innerHTML = sb + '<span class="sp"></span>' + wb; return; }
   const [used, lim] = room(), p = lim && used != null ? Math.min(100, used / lim * 100) : null, busy = S.d.live.busy;
@@ -177,7 +180,7 @@ const compactNow = async () => { const r = await api('/api/compact', { conv: S.i
 $('#top').onclick = safe(async (e) => {
   const b = e.target.closest('[data-x]'); if (!b) return; const x = b.dataset.x, c = S.d?.conv;
   if (x === 'name') return act('name', { dataset: { id: S.id } });
-  if (x === 'side') return toggleSide(); if (x === 'web') return openWeb(); if (x === 'back') { S.page = 'chat'; return draw(); } if (x === 'compact') return compactNow();
+  if (x === 'side') return toggleSide(); if (x === 'web') return webKey('j'); if (x === 'back') { S.page = 'chat'; return draw(); } if (x === 'compact') return compactNow();
   if (x === 'ctx') { const [used, lim] = room(), p = lim ? Math.min(100, used / lim * 100) : null; return pop(b, `<div class="cx"><h4>记忆<span>${p != null ? Math.round(p) + '%' : ''}</span></h4><div class="bar big"><i style="width:${p || 0}%"></i></div><p class="n"><b>${K(used)}</b> / ${K(lim)}<button class="btn sm" data-c1="1" ${S.d.live.busy ? 'disabled' : ''}>压缩</button></p><p class="tip">到 ${K(lim)} 时自动压缩${c.compactions ? ` · 已压缩 ${c.compactions} 次` : ''}</p>${S.d.usage.length ? `<hr><table><tr><th>用量<th>输入<th>输出<th>缓存</tr>${S.d.usage.map((k) => `<tr><td>${LABEL[k.provider]}<td>${K(k.input + k.cwrite)}<td>${K(k.output)}<td>${K(k.cached)}</tr>`).join('')}</table>` : ''}</div>`, safe(async (d) => { if (d.c1) return compactNow(); })); }
   if (x === 'menu') { const row = { dataset: { id: S.id } }; pop(b, `<button class="i" data-m="pin">${IC.pin}<span>${c.pinned ? '取消置顶' : '置顶'}</span></button><button class="i" data-m="name">${IC.pen}<span>改名</span></button>${isOff(c.area) ? '' : `<button class="i" data-m="app">${IC.out}<span>在 ${{ claude: 'Claude Code', codex: 'ChatGPT', agy: 'Antigravity' }[c.area]} 中打开<small>${c.area === 'codex' ? '返回前请先退出 ChatGPT' : '对话自动同步'}</small></span></button>`}<button class="i" data-m="dir">${IC.folder}<span>打开文件夹</span></button><button class="i" data-m="md">${IC.save}<span>导出 Markdown</span></button><hr><button class="i" data-m="arch">${IC.box}<span>归档</span></button>`, safe(async (d) => { if (d.m === 'app') { const r = await api('/api/open-in', { conv: S.id }); return toast(`正在打开 ${r.app}`); } if (d.m === 'dir') return api('/api/open', { conv: S.id }); if (d.m === 'md') { const r = await api('/api/export?id=' + encodeURIComponent(S.id)), a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([r.text], { type: 'text/markdown;charset=utf-8' })); a.download = r.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); return toast('已存到“下载”'); } if (d.m === 'pin') c.pinned = +!c.pinned; await act(d.m, row); if (d.m === 'arch') newChat(); })); }
 });
@@ -204,7 +207,7 @@ function tool(r) {
   const m = shapeOf(r), k = m.k === 'write' && /updated|overw/i.test(m.output || '') ? 'edit' : m.k, L = m.k === 'other' ? (m.name || '').split(/__|·/).pop().replace(/_/g, ' ') : KIND[k], tgt = m.path ? rel(m.path) : m.cmd ? m.cmd.replace(/^cd\s+("[^"]*"|\S+)\s*(&&|;)\s*/, '').split('\n')[0] : m.q || r.text || '';
   const see = m.code || m.diff || m.k === 'read' || m.k === 'run' || m.output || m.raw || m.steps;
   const pics = m.pics?.length ? m.pics.map((n) => shot('/up/' + n)).join('') : m.k === 'read' && !m.error && /\.(png|jpe?g|webp|gif)$/i.test(m.path || '') ? shot(picURL(r.seq)) : '';
-  const own = noteOf(m), say = own || m.k === 'run' && brief(m.cmd); return `<details class="to${see ? '' : ' flat'}" data-t="${r.seq}"><summary><b>${esc(own || (say ? past(say) : L))}</b><span class="x${m.cmd ? ' mono' : ''}" title="${esc(m.path || m.cmd || tgt)}">${say ? '' : esc(tgt)}</span>${delta(m)}</summary><div class="tb"></div></details>${pics ? `<div class="shots">${pics}</div>` : ''}`;
+  const own = noteOf(m), say = own || m.k === 'run' && brief(m.cmd); return `<details class="to${see ? '' : ' flat'}" data-t="${r.seq}"><summary><b>${esc(own || (say ? past(say) : L))}</b><span class="x${m.cmd ? ' mono' : ''}" title="${esc(m.path || m.cmd || tgt)}">${say ? '' : esc(tgt)}</span>${delta(m)}${m.path && ['read', 'write', 'edit'].includes(m.k) && !m.error ? `<button class="ic pv" data-pv="${esc(m.path)}" title="在右侧打开">${IC.panel}</button>` : ''}</summary><div class="tb"></div></details>${pics ? `<div class="shots">${pics}</div>` : ''}`;
 }
 /** 一步一行，直接看得到；多了就把前面的收起来，留最近六步。记步骤这类杂事不占行。 */
 function steps5(g) {
@@ -290,17 +293,22 @@ function ask(a) {
   if (a.kind === 'question') return `<div class="ask" data-ask="${esc(a.id)}">${a.questions.map((q) => `<div data-q="${esc(q.id)}" data-multi="${q.multi ? 1 : ''}"><h4>${dot(a.provider)}${esc(q.text)}</h4>${q.options.map((o) => `<button class="opt" data-o="${esc(o.label)}">${esc(o.label)}${o.desc ? `<small>${esc(o.desc)}</small>` : ''}</button>`).join('')}<input type="text" class="opt" placeholder="其他…"></div>`).join('')}<div class="row"><button class="btn pri" data-a="reply">回答</button></div></div>`;
   return `<div class="ask" data-ask="${esc(a.id)}"><h4>${dot(a.provider)}${LABEL[a.provider]} 想${/^(运行|修改|新建|删除|执行|申请|读取|访问|搜索)/.test(a.title) ? esc(a.title) : `执行：${esc(a.title)}`}</h4>${a.reason ? `<p>${esc(a.reason)}</p>` : ''}${a.diff ? `<pre>${diff(a.diff)}</pre>` : ''}${a.detail && !(a.diff && a.detail.startsWith('{')) ? `<pre>${esc(a.detail)}</pre>` : ''}<div class="row"><button class="btn pri" data-a="yes">允许</button>${a.session ? '<button class="btn" data-a="always">始终允许</button>' : ''}<button class="btn" data-a="no">拒绝</button></div></div>`;
 }
+/** 代码框上的“复制”和“展开”，对话和右侧面板共用。 */
+function codeBtn(b) {
+  const d = b.dataset; if ('copy' in d) { const raw = b.textContent; navigator.clipboard.writeText(b.closest('.code').querySelector('code').textContent); b.textContent = '已复制'; setTimeout(() => { b.textContent = raw; }, 1200); return true; }
+  if ('fold' in d) { const c = b.closest('.code'), o = c.classList.toggle('open'); b.textContent = o ? '收起' : d.fold; if (!o) c.scrollIntoView({ block: 'nearest' }); return true; } return false;
+}
 V.onclick = safe(async (e) => {
   const t = e.target, b = t.closest('button');
   if (!b && t.matches('.u img,.pic')) return dialog(`<img class="zoom" src="${esc(t.getAttribute('src'))}" alt="预览图"><div class="row"><button class="btn" value="">关闭</button></div>`);
+  if (!b && W.can) { const p = pathAt(t); if (p) return openFile(p); }
   if (!b && t.closest('.u.long')) return t.closest('.u.long').classList.remove('long');
   if (!b) return; const d = b.dataset, row = (n) => S.d.msgs.find((x) => x.seq === +n);
   if (d.cp) { const m = row(d.cp); await navigator.clipboard.writeText(m.role === 'assistant' ? plain(m.text) : m.text); b.innerHTML = IC.check; setTimeout(() => { b.innerHTML = IC.copy; }, 1200); return; }
   if (d.fk) { const r = await api('/api/fork', { conv: S.id, seq: +d.fk }); await open(r.conv); refresh(0); return toast('已创建分支'); }
   if (d.ed) { if (S.d.live.busy) return toast('请先停止回复'); const m = row(d.ed), i = $('#in'); if (S.edit) stash(); else saveDraft(dkey(), i.value, S.pics); const o = draftOf(ekey(m.seq)); S.edit = { seq: m.seq, t: m.text, p: [...(m.meta?.images || [])] }; S.hand = null; at = null; i.value = o.t || m.text; S.pics = o.t || o.p.length ? [...o.p] : [...S.edit.p]; pics(); notes(); i.focus(); i.oninput(); return; }
   if (d.clearq) { const cid = S.id, had = [...(S.d.live.queue || [])], r = await api('/api/unqueue', { conv: cid }), l = r.items || had; if (l.length) giveBack(cid, l.map((x) => x.text).join('\n'), l.flatMap((x) => x.images || [])); return toast('已取回'); } if (d.cap) { S.cap = !S.cap; return live(); }
-  if ('copy' in d) { const raw = b.textContent; await navigator.clipboard.writeText(b.closest('.code').querySelector('code').textContent); b.textContent = '已复制'; setTimeout(() => { b.textContent = raw; }, 1200); return; }
-  if ('fold' in d) { const c = b.closest('.code'), o = c.classList.toggle('open'); b.textContent = o ? '收起' : d.fold; if (!o) c.scrollIntoView({ block: 'nearest' }); return; }
+  if (codeBtn(b)) return; if (d.pv) { e.preventDefault(); return openFile(d.pv); }
   if (d.late) return open(S.id);
   if ('early' in d) { const id = S.id, h = V.scrollHeight, r = await api(`/api/conv?id=${encodeURIComponent(id)}&before=${S.d.msgs[0].seq}&limit=120`); if (S.id !== id || !S.d || r.msgs.at(-1)?.seq >= S.d.msgs[0].seq) return; S.d.msgs.unshift(...r.msgs); S.d.more = r.more; stick = false; view(); V.scrollTop = V.scrollHeight - h; return; }
   if (d.full) { const id = S.id, m = S.d.msgs.find((x) => x.seq === +d.full), r = await api(`/api/note?id=${encodeURIComponent(id)}&seq=${d.full}`); return dialog(`<h3>${m.meta.kind === 'compact' ? '压缩摘要' : '当时的交接内容'}</h3><textarea readonly>${esc(r.text)}</textarea><div class="row"><button class="btn pri" value="copy">复制</button><button class="btn" value="">关闭</button></div>`, async (v) => { if (v === 'copy') { await navigator.clipboard.writeText(r.text); toast('已复制'); } }); }
@@ -536,23 +544,24 @@ function cards() {
 }
 function pickSel() {
   const s = getSelection(); if (S.page !== 'chat' || !S.d || S.edit || !s.rangeCount || s.isCollapsed) return null; const g = s.getRangeAt(0), el = (n) => n.nodeType === 1 ? n : n.parentElement;
+  if (D.contains(g.commonAncestorContainer) && wcur()?.k === 'doc' && !el(g.startContainer).closest('.gut')) { const raw = s.toString().replace(/\n{3,}/g, '\n\n').trim(); return raw ? { id: S.id, raw, text: `${wcur().title}：\n${raw}`, range: g.cloneRange(), box: D } : null; }
   if (!V.contains(g.commonAncestorContainer) || !el(g.startContainer).closest('.a, .u > div:not(.ma)')) return null; const text = s.toString().replace(/\n{3,}/g, '\n\n').trim(); return text ? { id: S.id, text, range: g.cloneRange() } : null;
 }
 V.addEventListener('pointerdown', (e) => {
   if (e.button === 2 && Q?.range && [...Q.range.getClientRects()].some((r) => e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom)) { const g = Q.range; closeQ('add'); const s = getSelection(); s.removeAllRanges(); s.addRange(g); return; }
   down = e.button === 0;
-});
+}); D.addEventListener('pointerdown', (e) => { down = e.button === 0; });
 addEventListener('pointerup', () => { if (!down) return; down = false; setTimeout(() => { const p = pickSel(); if (!p) return; closeQ('add'); openQ(p); }); }); addEventListener('pointercancel', () => { down = false; });
 /** 选中就出来的小输入框：打字或说话，发送就攒到底下。at：改已有的那条时，贴着它出现。 */
 function openQ(p, at) {
   Q = { ...p, voice: null }; qa.innerHTML = `<div class="ed"><div id="qg" class="ghost" hidden></div><textarea id="qi" rows="1" writingsuggestions="false" placeholder="评论…"></textarea></div><div class="ctl" id="qc"></div>`; qa.hidden = false; if (p.range) HL?.set('ask', new Highlight(p.range));
-  const i = $('#qi'), v = V.getBoundingClientRect(), l = at ? [at.getBoundingClientRect()] : [...p.range.getClientRects()].filter((r) => r.width > 1), a = l[0] || v, b = l.at(-1) || v, up = !!at || b.bottom + 120 > v.bottom && a.top - v.top > 70;
+  const i = $('#qi'), v = (p.box || V).getBoundingClientRect(), l = at ? [at.getBoundingClientRect()] : [...p.range.getClientRects()].filter((r) => r.width > 1), a = l[0] || v, b = l.at(-1) || v, up = !!at || b.bottom + 120 > v.bottom && a.top - v.top > 70;
   qa.style.left = Math.max(v.left + 12, Math.min(a.left - 8, innerWidth - qa.offsetWidth - 14)) + 'px'; qa.style.top = up ? '' : Math.max(v.top + 8, Math.min(b.bottom + 8, v.bottom - 60)) + 'px'; qa.style.bottom = up ? Math.max(12, innerHeight - a.top + 8) + 'px' : '';
   i._size = () => { i.style.height = 'auto'; i.style.height = i.scrollHeight + 'px'; }; i.oninput = i._size; i.onscroll = () => { $('#qg').scrollTop = i.scrollTop; };
   i.onkeydown = (e) => {
     if (R?.q && !e.ctrlKey && !e.metaKey && (e.key.length === 1 || ['Backspace', 'Delete', 'Process'].includes(e.key))) closeVoice(R); if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); addMark(); }
     // 只是想复制刚选的那段，也照样能复制
-    if (e.ctrlKey && e.key.toLowerCase() === 'c' && i.selectionStart === i.selectionEnd) { e.preventDefault(); navigator.clipboard.writeText(p.text).then(() => toast('已复制')); }
+    if (e.ctrlKey && e.key.toLowerCase() === 'c' && i.selectionStart === i.selectionEnd) { e.preventDefault(); navigator.clipboard.writeText(p.raw || p.text).then(() => toast('已复制')); }
   };
   i.value = p.say || (S.qkeep?.id === p.id && S.qkeep.text === p.text ? S.qkeep.say : ''); S.qkeep = null; qctl(); i.focus({ preventScroll: true }); i.selectionStart = i.selectionEnd = i.value.length;
 }
@@ -624,7 +633,7 @@ function settings() {
   const deb = (fn) => { let t; return (e) => { clearTimeout(t); t = setTimeout(() => fn(e), 600); }; };
   const rules = (k, v, quiet) => save({ rules: { ...S.cfg.rules, [k]: v } }).then((ok) => { if (ok && !quiet) toast('已存储'); });
   V.querySelectorAll('[data-tool]').forEach((b) => { b.onchange = () => save({ tools: { ...S.cfg.tools, [b.dataset.tool]: b.checked } }).then((ok) => ok && toast('下一条消息起生效')); });
-  if ($('#wwipe')) $('#wwipe').onclick = async (e) => { e.target.disabled = true; if (!W.on) openWeb('about:blank'); for (let i = 0; i < 70 && W.on && !W.dev; i++) await new Promise((r) => setTimeout(r, 100)); wsay('clear'); e.target.disabled = false; };
+  if ($('#wwipe')) $('#wwipe').onclick = async (e) => { e.target.disabled = true; const live = W.tabs.some((t) => t.live), t = live ? null : { id: 'wipe' + Date.now() }; if (t) { wsay(`open ${t.id} about:blank`); await new Promise((r) => setTimeout(r, 2500)); } wsay('clear'); await new Promise((r) => setTimeout(r, 800)); if (t) wsay('close ' + t.id); e.target.disabled = false; };
   $('#r0').oninput = deb((e) => rules('*', e.target.value, true)); $('#r0').onchange = (e) => rules('*', e.target.value);
   if (hasProj) { $('#r1').oninput = deb((e) => rules(rp, e.target.value, true)); $('#r1').onchange = (e) => rules(rp, e.target.value); $('#rps').onchange = (e) => { S.rp = e.target.value; settings(); }; api('/api/rules?key=' + encodeURIComponent(rp)).then((r) => { const f = $('#rf'), l = (a) => a.map((x) => `${esc(x.file)}`).join('、'); if (f) f.innerHTML = [r.project.length ? '项目文件：' + l(r.project) : '', r.global.length ? '全局文件：' + l(r.global) : ''].filter(Boolean).join('<br>'); }).catch(() => {}); }
   $('#att').onchange = (e) => save({ autoTitle: e.target.checked }); $('#askm').onchange = (e) => save({ askMode: e.target.checked });
@@ -638,41 +647,104 @@ V.addEventListener('change', safe(async (e) => {
   try { S.cfg = await api('/api/config', { off: { [p]: !on } }); } catch (x) { e.target.checked = !on; throw x; }
   delete MODELS[p]; if (S.lim) delete S.lim[p]; side(); if (S.pick && isOff(S.pick.provider) || on && S.d?.conv.area === p) { S.hand = null; setPick(S.d?.conv.area || S.cfg.defaults.provider, S.d?.conv); if (S.d) safe(handoff)(); } settings(); if (on) quota('', true); toast(on ? `已启用 ${LABEL[p]}` : `已停用 ${LABEL[p]}`);
 }));
-/* ── 右侧浏览器 ──
-   网页由窗口外壳画在 #wspot 的位置上，这里只管工具栏、位置和要不要借给 AI。网页盖在界面上面，所以弹出菜单时要把它挪开。 */
-const W = { can: false, on: false, url: '', title: '', dev: '', busy: false, use: null, no: {} };
-$('#wbar [data-wb=back]').innerHTML = IC.back; $('#wbar [data-wb=fwd]').innerHTML = IC.fwd; $('#wbar [data-wb=reload]').innerHTML = IC.reload; $('#wbar [data-wb=out]').innerHTML = IC.out; $('#wbar [data-wb=close]').innerHTML = IC.x;
-const blank = (u) => !u || u === 'about:blank', wsay = (s) => HOST?.postMessage('web ' + s);
+/* ── 右侧面板 ──
+   一排标签，能放网页和文件。网页、PDF、图片、视频由窗口外壳画在 #wspot 的位置上（live 的标签），文字类文件画在 #wdoc 里。
+   外壳画的东西盖在界面上面，所以弹出菜单时要把它挪开。 */
+for (const [k, i] of Object.entries({ new: 'plus', hide: 'x', back: 'back', fwd: 'fwd', reload: 'reload', out: 'out', show: 'folder', app: 'out' })) $(`#web [data-wb=${k}]`).innerHTML = IC[i];
+const wsay = (s) => HOST?.postMessage('web ' + s), wcur = () => W.tabs.find((t) => t.id === W.cur), blank = (t) => t.k === 'web' && !t.url, wq = (o) => new URLSearchParams(Object.entries(o).filter(([, v]) => v)).toString();
 const hits = (e, r) => { if (!e || e.hidden) return false; const b = e.getBoundingClientRect(); return b.width > 0 && b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom; };
 let spotWas = ''; function spot() {
-  if (!W.on) return; const r = $('#wspot').getBoundingClientRect(), k = devicePixelRatio, away = blank(W.url) || $('#dlg').open || narrow() && document.body.classList.contains('showside') || hits($('#pop'), r) || hits($('#qa'), r) || hits($('#tip'), r);
-  const s = [r.left * k, r.top * k, r.width * k, r.height * k].map(Math.round).join() + ',' + (away ? 1 : 0); if (s !== spotWas) { spotWas = s; wsay('at ' + s); }
+  if (!W.can) return; const t = wcur(), r = $('#wspot').getBoundingClientRect(), k = devicePixelRatio, off = !W.on || !t?.live || blank(t) || $('#dlg').open || narrow() && document.body.classList.contains('showside') || hits($('#pop'), r) || hits($('#qa'), r) || hits($('#tip'), r);
+  if (W.on && r.width > 1) W.rect = [r.left * k, r.top * k, r.width * k, r.height * k].map(Math.round).join(); const s = `${W.rect} ${off ? '-' : t.id}`; if (s !== spotWas) { spotWas = s; wsay('at ' + s); }
 }
 new ResizeObserver(spot).observe($('#wspot')); addEventListener('resize', () => { wide(); spot(); }); { const m = new MutationObserver(spot); for (const q of ['#pop', '#qa', '#tip', '#dlg']) m.observe($(q), { attributes: true, childList: true }); m.observe(document.body, { attributes: true, attributeFilter: ['class'] }); }
 function wide(px) { const side = document.body.classList.contains('noside') || narrow() ? 0 : 284, room = innerWidth - side, want = px || +localStorage.wv || Math.round(room * .5); document.body.style.setProperty('--wv', Math.max(320, Math.min(want, room - 380)) + 'px'); }
-function openWeb(u) {
-  if (!W.can) return u && window.open(u, '_blank', 'noopener'); const born = !W.on; if (born) { W.on = true; W.url = ''; $('#web').hidden = false; document.body.classList.add('web'); if (!narrow() && innerWidth < 1080 && !document.body.classList.contains('noside')) { document.body.classList.add('noside'); W.fold = true; } wide(); top(); spotWas = ''; spot(); }
-  if (born || u) wsay('open ' + (u || localStorage.wurl || 'about:blank')); if (born && !u && !localStorage.wurl) $('#wurl').focus(); wbar();
+
+const keepTabs = () => { localStorage.wtabs = JSON.stringify({ l: W.tabs.filter((t) => t.url || t.path).slice(-20).map((t) => ({ id: t.id, k: t.k, url: t.url, title: t.title, path: t.path })), cur: W.cur }); };
+const mkTab = (o, after) => { const t = { id: `t${Date.now().toString(36)}${++W.n}`, k: 'web', url: '', title: '', path: '', at: 0, ...o }, i = after ? W.tabs.indexOf(after) : -1; W.tabs.splice(i < 0 ? W.tabs.length : i + 1, 0, t); return t; };
+/** 打开面板。第一次打开时把上次的标签摆回来，点到哪个才加载哪个。 */
+function showWeb() {
+  clearTimeout(W.rest); if (W.on) return; W.on = true; if (!W.tabs.length && !W.back0) { W.back0 = true; const o = stored('wtabs', {}); for (const t of o.l || []) W.tabs.push({ at: 0, ...t }); W.cur = W.tabs.some((t) => t.id === o.cur) ? o.cur : W.tabs[0]?.id || ''; }
+  $('#web').hidden = false; document.body.classList.add('web'); if (!narrow() && innerWidth < 1080 && !document.body.classList.contains('noside')) { document.body.classList.add('noside'); W.fold = true; } wide(); top();
 }
-function shutWeb(told) { if (W.use) W.no[W.use] = Date.now() + 6e5; W.on = false; W.dev = W.url = ''; $('#web').hidden = true; document.body.classList.remove('web'); if (W.fold) { W.fold = false; if (!narrow()) document.body.classList.remove('noside'); } if (!told) wsay('close'); top(); }
-function wbar() { const i = $('#wurl'); if (document.activeElement !== i) i.value = blank(W.url) ? '' : W.url; i.title = W.title || ''; $('#wbar [data-wb=back]').disabled = !W.back; $('#wbar [data-wb=fwd]').disabled = !W.fwd; $('#wbar [data-wb=out]').disabled = blank(W.url); const r = $('#wbar [data-wb=reload]'); r.disabled = blank(W.url); r.title = W.busy ? '停止' : '刷新'; r.innerHTML = W.busy ? IC.x : IC.reload; const c = W.use && S.convs.find((x) => x.id === W.use), l = $('#wlamp'); l.hidden = !(c?.busy); l.title = c ? `${LABEL[c.area]} 正在使用` : ''; }
+/** 收起。标签先留着，再打开还是原样；十分钟没打开，才把网页真正关掉省内存。 */
+function hideWeb() {
+  if (!W.on) return; if (W.use && S.convs.find((c) => c.id === W.use)?.busy) W.no[W.use] = Date.now() + 6e5; W.on = false; $('#web').hidden = true; document.body.classList.remove('web'); if (W.fold) { W.fold = false; if (!narrow()) document.body.classList.remove('noside'); } top(); spot(); keepTabs();
+  const rest = () => { if (W.on) return; if (W.use && S.convs.find((c) => c.id === W.use)?.busy) return void (W.rest = setTimeout(rest, 6e4)); for (const t of W.tabs) chill(t); }; clearTimeout(W.rest); W.rest = setTimeout(rest, 6e5); $('#in')?.focus({ preventScroll: true });
+}
+const chill = (t) => { if (!t.live) return; t.live = false; t.target = ''; t.busy = false; wsay('close ' + t.id); }, launch = (t) => { if (t.live) return wsay(`open ${t.id} ${t.url || 'about:blank'}`); t.live = true; wsay(`open ${t.id} ${t.url || 'about:blank'}`); };
+function pickTab(t) {
+  const was = wcur(); if (was) was.top = D.scrollTop; W.cur = t.id; t.at = Date.now(); if (t.k === 'web' && !t.live && t.url) launch(t); if (t.k === 'doc' && !t.m) safe(loadDoc)(t);
+  const l = W.tabs.filter((x) => x.live && x !== t).sort((a, b) => b.at - a.at); if (!W.use) for (const x of l.slice(9)) chill(x); drawWeb(); D.scrollTop = t.top || 0; if (t.line) toLine(t); keepTabs();
+}
+function newTab() { showWeb(); pickTab(W.tabs.find((t) => blank(t) && !t.live) || mkTab({})); $('#wurl').focus(); }
+function closeTab(t) { const i = W.tabs.indexOf(t); if (i < 0) return; chill(t); W.tabs.splice(i, 1); if (W.cur !== t.id) { drawWeb(); return keepTabs(); } const n = W.tabs[i] || W.tabs[i - 1]; W.cur = ''; if (n) pickTab(n); else { D.innerHTML = $('#wlist').innerHTML = ''; docWas = null; hideWeb(); } }
+function openWeb(u, path = '') {
+  if (!W.can) return u && !path && window.open(u, '_blank', 'noopener'); showWeb(); const same = W.tabs.find((t) => t.k === 'web' && t.url === u); if (same) return swapTab(same);
+  const c = wcur(), t = c && blank(c) ? c : mkTab({}, c); t.url = u; t.path = path; t.title = path ? path.split(/[\\/]/).pop() : ''; t.icon = ''; if (t.live) launch(t); pickTab(t);
+}
+/** 要开的早就开着：切过去，顺手收掉刚点出来的空标签。 */
+function swapTab(t) { const c = wcur(); if (c && c !== t && blank(c) && !c.live) W.tabs.splice(W.tabs.indexOf(c), 1); pickTab(t); }
+/** 打开文件或文件夹。p 可以是对话里写的相对路径，后台会去对话的文件夹里找。 */
+async function openFile(p, base) {
+  if (!W.can) return; const m = await api('/api/peek?' + wq({ path: p, base, conv: S.id, cwd: S.id ? '' : S.new?.cwd })); if (m.kind === 'web') return openWeb(m.url, m.path);
+  showWeb(); const c = wcur(), same = W.tabs.find((x) => x.k === 'doc' && x.path === m.path), t = same || (c && (blank(c) && !c.live || c.k === 'doc' && c.m?.kind === 'dir') ? c : mkTab({}, c)); Object.assign(t, { k: 'doc', url: '', path: m.path, title: m.name, m, line: m.line, top: 0 }); if (same) return swapTab(t); if (W.cur === t.id) W.cur = ''; pickTab(t);
+}
+async function loadDoc(t) { try { t.m = await api('/api/peek?' + wq({ path: t.path })); } catch (e) { t.m = { kind: 'none', name: t.title || t.path, path: t.path, why: e.message, mtime: 0 }; } if (W.cur === t.id) { const y = D.scrollTop; drawWeb(); D.scrollTop = t.line ? 0 : y; if (t.line) toLine(t); } }
+function toLine(t) { const n = t.line, g = $('.gut', D); t.line = 0; if (!g || !n) return; const h = parseFloat(getComputedStyle(g).lineHeight), y = g.offsetTop + (n - 1) * h, b = document.createElement('i'); b.className = 'here'; b.style.cssText = `top:${y}px;height:${h}px`; $('.wt', D).append(b); D.scrollTop = Math.max(0, y - D.clientHeight / 3); }
+
+const TI = (t) => t.k === 'doc' ? t.m?.kind === 'dir' ? IC.folder : IC.txt : t.icon ? `<img src="${esc(t.icon)}" alt="">` : t.path ? IC.txt : blank(t) ? '' : IC.globe;
+function drawWeb() { const L = $('#wlist'), x = L.scrollLeft, had = L.dataset.cur; L.innerHTML = W.tabs.map((t) => `<div class="wtab${t.id === W.cur ? ' on' : ''}" role="tab" aria-selected="${t.id === W.cur}" data-tab="${esc(t.id)}" title="${esc(t.path || t.title || t.url || '新标签')}">${t.busy ? '<i class="spin"></i>' : TI(t)}<span>${esc(t.title || t.url.replace(/^https?:\/\/(www\.)?/, '') || '新标签')}</span><button data-shut="${esc(t.id)}" title="关闭 (Ctrl+W)">${IC.x}</button></div>`).join(''); L.scrollLeft = x; if (had !== W.cur) { L.dataset.cur = W.cur; $('.on', L)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } wbar(); drawDoc(); spot(); }
+function wbar() {
+  const t = wcur(); if (!t) return; const file = !!t.path, i = $('#wurl'), B = (k) => $(`#wbar [data-wb=${k}]`); $('#wnav').hidden = file; $('#wfile').hidden = !file;
+  if (file) { const n = t.path.replace(/[\\/]$/, '').split(/[\\/]/), name = n.pop(); $('#wpath').innerHTML = `<small>${esc(n.slice(-2).join(' / '))}${n.length ? ' / ' : ''}</small>${esc(name)}`; $('#wpath').title = t.path; const s = B('src'); s.hidden = !['md', 'csv'].includes(t.m?.kind); s.textContent = t.src ? '预览' : '源码'; return; }
+  if (document.activeElement !== i) i.value = t.url; i.title = t.title || ''; B('back').disabled = !t.back; B('fwd').disabled = !t.fwd; B('out').disabled = B('reload').disabled = blank(t); B('reload').title = t.busy ? '停止' : '刷新'; B('reload').innerHTML = t.busy ? IC.x : IC.reload;
+  const c = W.use && S.convs.find((x) => x.id === W.use), l = $('#wlamp'); l.hidden = !c?.busy; l.title = c ? `${LABEL[c.area]} 正在使用` : '';
+}
+let docWas = null; function drawDoc() {
+  const t = wcur(), key = !t || t.live && !blank(t) ? '' : t; if (!key) { D.innerHTML = ''; docWas = null; return; }
+  if (t.k === 'doc') { const sig = [t.id, t.m, t.src, t.sheet]; if (docWas && sig.every((x, i) => x === docWas[i])) return; docWas = sig; D.className = t.m?.kind || ''; D.innerHTML = t.m ? body(t.m, { src: t.src, sheet: t.sheet, lang: lang(t.path) }) : ''; return; }
+  if (docWas?.[0] === t.id && docWas[1] === S.id) return; docWas = [t.id, S.id]; D.className = 'nt'; const seen = new Set(), l = [];
+  for (const r of [...(S.d?.msgs || [])].reverse()) { if (r.role !== 'tool' || l.length >= 8) continue; const m = shapeOf(r); if (!['read', 'write', 'edit'].includes(m.k) || !m.path || m.error || seen.has(m.path.toLowerCase())) continue; seen.add(m.path.toLowerCase()); l.push(m.path); }
+  D.innerHTML = `<button class="btn" data-pickf="1">${IC.folder}打开文件…</button>${l.length ? `<h4>这段对话用过的</h4><div class="fl">${l.map((p) => row(p, p.split(/[\\/]/).pop(), p.split(/[\\/]/).slice(-3, -1).join(' / '))).join('')}</div>` : ''}${S.id || S.new?.cwd ? '<h4>对话的文件夹</h4><input id="wfind" type="search" placeholder="查找文件" autocomplete="off"><div class="fl" id="wfl"></div>' : ''}`; const f = $('#wfind'); if (f) { f.oninput = () => safe(findIn)(f.value); findIn(''); }
+}
+async function findIn(q) { const k = S.id || S.new?.cwd || '', l = await api('/api/files?' + (S.id ? 'conv=' + encodeURIComponent(S.id) : 'cwd=' + encodeURIComponent(k))), B = $('#wfl'); if (!B || $('#wfind').value !== q) return; const w = q.trim().toLowerCase().split(/\s+/).filter(Boolean), r = l.filter((f) => w.every((x) => f.toLowerCase().includes(x))).sort((a, b) => a.split('/').length - b.split('/').length || a.localeCompare(b, 'zh-CN', { numeric: true })); B.innerHTML = r.slice(0, 40).map((f) => row(f, f.split('/').pop(), f.split('/').slice(0, -1).join(' / '))).join('') || '<p class="mute">没有找到</p>'; }
+
 function fromShell(o) {
-  if (o.wiped) return toast('已清除'); if (o.bad) return toast('打不开这个地址'); if (o.fail) { toast('浏览器没能打开：' + o.fail); return; }
-  if (!o.on) { if (W.on) shutWeb(true); return; } if (!W.on) return; Object.assign(W, o); if (/^https?:/.test(o.url)) localStorage.wurl = o.url; wbar(); spot();
+  if (o.wiped) return toast('已清除'); if (o.key) return webKey(o.key, o.shift); let t = W.tabs.find((x) => x.id === o.id);
+  if (o.born) { const by = W.tabs.find((x) => x.id === o.born); t = mkTab({ id: o.id, url: o.url === 'about:blank' ? '' : o.url, live: true }, by); return by?.id === W.cur ? pickTab(t) : drawWeb(); }
+  if (!t) return; if (o.bad) { if (!t.live || !t.target) { t.live = false; t.url = ''; } toast('打不开这个地址'); return drawWeb(); } if (o.fail) { t.live = false; toast('没能打开：' + o.fail); return drawWeb(); } if ('icon' in o) { t.icon = o.icon; return drawWeb(); }
+  if (!o.on) { if (t.live) { t.live = false; closeTab(t); } return; } if (!t.live) return; const was = t.url; W.dev = o.dev || W.dev; Object.assign(t, { back: o.back, fwd: o.fwd, busy: o.busy, target: o.target || t.target });
+  // 刚发出去打开、网页还没动身时，外壳会先报一次空白页，别拿它盖掉要去的地址
+  if (o.url !== 'about:blank') { t.url = o.url; t.seen = true; t.path = fromFile(o.url); t.title = t.path ? t.path.split('\\').pop() : o.title; if (was.split('/')[2] !== o.url.split('/')[2]) t.icon = ''; } else if (t.seen) { t.url = t.title = t.path = ''; } drawWeb(); if (was !== t.url) keepTabs();
 }
-/** AI 要用浏览器：是眼前这段对话，就把右边借给它；你在它用的时候关掉过，十分钟内不再自己弹出来。 */
+/** AI 要用浏览器：是眼前这段对话，就把右边借给它；你在它用的时候收起过，十分钟内不再自己弹出来。 */
 async function lend(e) {
-  if (e.op === 'use') { W.use = e.conv; return wbar(); } if (e.op !== 'want') return;
-  let ep = null; if (W.can && S.page === 'chat' && S.id === e.conv && !(W.no[e.conv] > Date.now())) { if (!W.on) openWeb('about:blank'); for (let i = 0; i < 70 && W.on && !W.dev; i++) await new Promise((r) => setTimeout(r, 100)); ep = W.dev || null; }
-  await api('/api/web', { id: e.id, ep }).catch(() => {});
+  if (e.op === 'use') { W.use = e.conv; return wbar(); } const here = S.page === 'chat' && S.id === e.conv, ok = W.can && !(W.no[e.conv] > Date.now()), T = W.tabs.find((t) => t.target && t.target === e.target);
+  if (e.op === 'front') return T && here && pickTab(T); if (e.op === 'closetab') return T && closeTab(T); let t = null;
+  if (e.op === 'want' && here && ok) { showWeb(); const c = wcur(); t = c?.k === 'web' ? c : W.tabs.filter((x) => x.k === 'web' && x.live && !x.path).sort((a, b) => b.at - a.at)[0] || mkTab({}, c); }
+  if (e.op === 'newtab' && W.can && W.use === e.conv) { if (here && ok) showWeb(); t = mkTab({}, wcur()); }
+  if (t) { if (!t.live) launch(t); if (here) pickTab(t); for (let i = 0; i < 80 && t.live && !(t.target && W.dev); i++) await new Promise((r) => setTimeout(r, 100)); }
+  await api('/api/web', { id: e.id, ep: t?.target ? W.dev : null, target: t?.target || null }).catch(() => {});
 }
-/** 像网址就打开，不像就搜。 */
-const toUrl = (s) => { s = s.trim(); if (/^https?:\/\//i.test(s)) return s; if (/^(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(s)) return 'http://' + s; if (!/\s/.test(s) && /^[\w-]+(\.[\w-]+)*\.[a-z]{2,}(:\d+)?([/?#]|$)/i.test(s)) return 'https://' + s; return 'https://www.bing.com/search?q=' + encodeURIComponent(s); };
-$('#wform').onsubmit = (e) => { e.preventDefault(); const v = $('#wurl').value.trim(); if (!v) return; $('#wurl').blur(); openWeb(toUrl(v)); }; $('#wurl').onfocus = (e) => e.target.select(); $('#wurl').onblur = wbar; $('#wurl').onkeydown = (e) => { if (e.key === 'Escape') { e.stopPropagation(); e.target.blur(); } };
-$('#wbar').onclick = (e) => { const b = e.target.closest('[data-wb]')?.dataset.wb; if (!b) return; if (b === 'close') return shutWeb(); wsay(b === 'reload' && W.busy ? 'stop' : b); };
+function webKey(k, shift) { const t = wcur(); if (k === 'j') return W.on ? hideWeb() : W.tabs.length || stored('wtabs', {}).l?.length ? (showWeb(), wcur() ? pickTab(wcur()) : newTab()) : newTab(); if (k === 't') return newTab(); if (k === 'w') return t && closeTab(t); if (k === 'l') return $('#wurl').focus(); if (k === 'tab' && t && W.tabs.length > 1) return pickTab(W.tabs[(W.tabs.indexOf(t) + (shift ? W.tabs.length - 1 : 1)) % W.tabs.length]); }
+$('#wform').onsubmit = safe(async (e) => { e.preventDefault(); const v = $('#wurl').value.trim(), t = wcur(); if (!v || !t) return; $('#wurl').blur(); if (/^[\\/]{2}/.test(v)) return toast('网络共享里的文件请用默认程序打开'); if (isLocal(v)) return openFile(v); t.url = toUrl(v); t.icon = t.title = ''; launch(t); pickTab(t); }); $('#wurl').onfocus = (e) => e.target.select(); $('#wurl').onblur = wbar; $('#wurl').onkeydown = (e) => { if (e.key === 'Escape') { e.stopPropagation(); e.target.blur(); } };
+$('#wlist').onclick = (e) => { const x = e.target.closest('[data-shut]'), b = e.target.closest('[data-tab]'), t = W.tabs.find((y) => y.id === (x ? x.dataset.shut : b?.dataset.tab)); if (t) x ? closeTab(t) : pickTab(t); }; $('#wlist').onwheel = (e) => { if (!e.deltaX) e.currentTarget.scrollLeft += e.deltaY; }; $('#wlist').onauxclick = (e) => { const t = e.button === 1 && W.tabs.find((y) => y.id === e.target.closest('[data-tab]')?.dataset.tab); if (t) closeTab(t); };
+$('#web').addEventListener('click', safe(async (e) => {
+  const b = e.target.closest('[data-wb]')?.dataset.wb, t = wcur(); if (!b) return; if (b === 'hide') return hideWeb(); if (b === 'new') return newTab(); if (b === 'src') { t.src = !t.src; D.scrollTop = 0; return drawWeb(); }
+  if (b === 'show' || b === 'app') { const r = await api('/api/open-path', { path: t.path, show: b === 'show' }); if (b === 'app' && r.shown) toast('这个文件会直接运行，只在文件夹里选中了它'); return; } if (t.live) wsay(`${b === 'reload' && t.busy ? 'stop' : b} ${t.id}`);
+}));
+D.onclick = safe(async (e) => {
+  const t = wcur(), x = e.target, b = x.closest('button'), base = t?.m?.kind === 'dir' ? t.path : t?.m?.dir; if (b && codeBtn(b)) return; const f = x.closest('[data-fp]'); if (f) return openFile(f.dataset.fp, base);
+  if (b?.dataset.sh) { t.sheet = +b.dataset.sh; return drawWeb(); } if (b?.dataset.app) return api('/api/open-path', { path: t.path }); if (b?.dataset.pickf) { const r = await api('/api/pick-file', {}); return r.path && openFile(r.path); } const p = pathAt(x); if (p) return openFile(p, base);
+});
+/** 点的是不是一个文件路径。 */
+const pathAt = (x) => { const e = x.closest?.('.path,code.fp'); return !e || !getSelection().isCollapsed ? '' : e.matches('.path') ? e.title : e.textContent; };
 $('#wgrip').onpointerdown = (e) => { if (e.button) return; const g = e.currentTarget; g.setPointerCapture(e.pointerId); g.onpointermove = (m) => { wide(innerWidth - m.clientX); spot(); }; g.onpointerup = g.onpointercancel = () => { g.onpointermove = null; localStorage.wv = parseInt(document.body.style.getPropertyValue('--wv'), 10); }; }; $('#wgrip').ondblclick = () => { delete localStorage.wv; wide(); };
 // 对话里的链接在右边打开；按住 Ctrl 或 Shift，或点鼠标中键，还是用默认浏览器
 addEventListener('click', (e) => { const a = e.target.closest?.('a[target=_blank]'); if (!a || !W.can || e.button || e.ctrlKey || e.shiftKey || e.metaKey || e.defaultPrevented || !/^https?:/.test(a.href)) return; e.preventDefault(); openWeb(a.href); });
+// 正在看的文件被改了，自动更新
+setInterval(async () => { const t = wcur(); if (!W.on || !t?.path || document.hidden || t.k === 'doc' && !t.m) return; const r = await api('/api/stat?' + wq({ path: t.path })).catch(() => null); if (!r || W.cur !== t.id) return; if (t.k === 'doc') { if (r.mtime && r.mtime !== t.m.mtime) await loadDoc(t); } else { if (t.mt && r.mtime && r.mtime !== t.mt) wsay('reload ' + t.id); t.mt = r.mtime || t.mt; } }, 2000);
 
 /* ── @ 文件名补全 ── */
 let at = null; const FL = {};
@@ -717,7 +789,7 @@ addEventListener('keydown', (e) => {
     if (S.edit) { endEdit(); return; } if (T.matches?.('input,select,textarea') && T.id !== 'in') return;      // 在别处打字时不要误停回复
     if (S.page === 'chat' && S.d?.live.busy) { safe(api)('/api/stop', { conv: S.id }); return; }
   }
-  if (!e.ctrlKey || e.shiftKey || e.altKey) return; const k = e.key.toLowerCase(); if (k === 'm' && S.page === 'chat') { e.preventDefault(); mic(false, Q || undefined); } if (k === 'b') { e.preventDefault(); toggleSide(); } if (k === 'j' && W.can) { e.preventDefault(); W.on ? shutWeb() : openWeb(); } if (k === 'k') { e.preventDefault(); $('#pop').hidden = true; if (narrow()) document.body.classList.add('showside'); else document.body.classList.remove('noside'); top(); $('#q').focus(); $('#q').select(); }
+  if (!e.ctrlKey || e.shiftKey || e.altKey) return; const k = e.key.toLowerCase(); if (k === 'm' && S.page === 'chat') { e.preventDefault(); mic(false, Q || undefined); } if (k === 'b') { e.preventDefault(); toggleSide(); } if (W.can && (k === 'j' || W.on && 'twl'.includes(k) || W.on && k === 'tab')) { e.preventDefault(); webKey(k); } if (k === 'k') { e.preventDefault(); $('#pop').hidden = true; if (narrow()) document.body.classList.add('showside'); else document.body.classList.remove('noside'); top(); $('#q').focus(); $('#q').select(); }
 });
 
 /* ── 实时更新 ── */

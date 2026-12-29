@@ -22,10 +22,14 @@
   <div id="view"></div>
   <div id="dock"></div>
 </main>
-<section id="web" hidden aria-label="浏览器">
+<section id="web" hidden aria-label="侧边面板">
   <div id="wgrip" title="拖动调整宽度"></div>
-  <header id="wbar"><button class="ic" data-wb="back" title="后退"></button><button class="ic" data-wb="fwd" title="前进"></button><button class="ic" data-wb="reload" title="刷新"></button><form id="wform"><i id="wlamp" class="lamp l-run" hidden></i><input id="wurl" type="text" spellcheck="false" autocomplete="off" placeholder="搜索或输入网址" aria-label="网址"></form><button class="ic" data-wb="out" title="在默认浏览器中打开"></button><button class="ic" data-wb="close" title="关闭"></button></header>
-  <div id="wspot"><p>搜索或输入网址</p></div>
+  <div id="wtabs"><div id="wlist" role="tablist"></div><button class="ic" data-wb="new" title="新标签 (Ctrl+T)"></button><span class="sp"></span><button class="ic" data-wb="hide" title="收起 (Ctrl+J)"></button></div>
+  <header id="wbar">
+    <div id="wnav"><button class="ic" data-wb="back" title="后退"></button><button class="ic" data-wb="fwd" title="前进"></button><button class="ic" data-wb="reload" title="刷新"></button><form id="wform"><i id="wlamp" class="lamp l-run" hidden></i><input id="wurl" type="text" spellcheck="false" autocomplete="off" placeholder="搜索，或输入网址、文件路径" aria-label="网址"></form><button class="ic" data-wb="out" title="在默认浏览器中打开"></button></div>
+    <div id="wfile" hidden><span id="wpath"></span><button class="btn sm" data-wb="src"></button><button class="ic" data-wb="show" title="在文件夹中显示"></button><button class="ic" data-wb="app" title="用默认程序打开"></button></div>
+  </header>
+  <div id="wspot"><div id="wdoc" tabindex="-1"></div></div>
 </section>
 <div id="qa" hidden></div><div id="pop" hidden></div><div id="tip" hidden></div><div id="toast" popover="manual" role="status" hidden></div><dialog id="dlg"></dialog>
 </body></html>
