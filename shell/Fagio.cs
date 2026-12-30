@@ -39,14 +39,24 @@ class Shell : Form {
   [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int w, int t, uint f);
   [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int a, ref int v, int s);
-  readonly WebView2 web = new WebView2(); readonly Label note = new Label(); string Place { get { return Path.Combine(Program.Data, "window.txt"); } }
+  readonly WebView2 web = new WebView2(); readonly Label note = new Label(); NotifyIcon tray; bool quitting; string Place { get { return Path.Combine(Program.Data, "window.txt"); } }
   public Shell() {
     Text = "Fagio"; BackColor = Color.FromArgb(0xf3, 0xf3, 0xf1); MinimumSize = new Size(420, 420); StartPosition = FormStartPosition.Manual; try { Icon = new Icon(Path.Combine(Program.Root, "fagio.ico")); } catch { }
     var a = Screen.PrimaryScreen.WorkingArea; Bounds = new Rectangle(a.X + a.Width / 10, a.Y + a.Height / 14, Math.Min(1500, a.Width * 8 / 10), a.Height * 6 / 7);
     try { var s = File.ReadAllText(Place).Split(','); var r = new Rectangle(int.Parse(s[0]), int.Parse(s[1]), int.Parse(s[2]), int.Parse(s[3])); foreach (var c in Screen.AllScreens) if (Rectangle.Intersect(c.WorkingArea, r).Width > 200 && Rectangle.Intersect(c.WorkingArea, r).Height > 120) { Bounds = r; break; } if (s[4] == "1") WindowState = FormWindowState.Maximized; } catch { }
     note.Text = "正在打开…"; note.Dock = DockStyle.Fill; note.TextAlign = ContentAlignment.MiddleCenter; note.ForeColor = Color.FromArgb(0x6b, 0x6b, 0x74); note.Font = new Font("Microsoft YaHei UI", 11f);
     web.Dock = DockStyle.Fill; web.Visible = false; web.GotFocus += (o, x) => inPane = null; web.DefaultBackgroundColor = BackColor; Controls.Add(web); Controls.Add(note);
+    if (Quiet == null) {
+      var menu = new ContextMenuStrip();
+      var open = new ToolStripMenuItem("显示 Fagio", null, (o, x) => Reveal()); open.Font = new Font(open.Font, FontStyle.Bold);
+      menu.Items.Add(open); menu.Items.Add(new ToolStripSeparator()); menu.Items.Add("退出", null, (o, x) => Quit());
+      tray = new NotifyIcon { Icon = Icon ?? SystemIcons.Application, Text = "Fagio", ContextMenuStrip = menu, Visible = true };
+      tray.MouseClick += (o, x) => { if (x.Button == MouseButtons.Left) Reveal(); };
+    }
   }
+  void Reveal() { if (!Visible) Show(); if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal; Activate(); SetForegroundWindow(Handle); if (inPane != null) inPane.V.Focus(); else if (web.Visible) web.Focus(); }
+  void Quit() { quitting = true; DropTray(); Close(); }
+  void DropTray() { if (tray == null) return; tray.Visible = false; if (tray.ContextMenuStrip != null) try { tray.ContextMenuStrip.Dispose(); } catch { } tray.Dispose(); tray = null; }
   protected override async void OnLoad(EventArgs e) {
     base.OnLoad(e); var want = Bounds; if (Quiet != null) { ShowInTaskbar = false; want.Location = new Point(-9000, -9000); } SetWindowPos(Handle, IntPtr.Zero, 0, 0, 0, 0, 0x27); if (WindowState == FormWindowState.Normal) { Bounds = want; Settle(false); }
     try {
@@ -126,9 +136,10 @@ class Shell : Form {
   static readonly string Quiet = Environment.GetEnvironmentVariable("FAGIO_QUIET");
   protected override bool ShowWithoutActivation { get { return Quiet != null; } }
   protected override CreateParams CreateParams { get { var c = base.CreateParams; if (Quiet != null) c.ExStyle |= 0x08000000 | 0x80; return c; } }
-  protected override void OnFormClosing(FormClosingEventArgs e) { Save(); base.OnFormClosing(e); }
+  protected override void OnFormClosing(FormClosingEventArgs e) { Save(); if (!quitting && Quiet == null && e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); return; } DropTray(); base.OnFormClosing(e); }
+  protected override void OnFormClosed(FormClosedEventArgs e) { DropTray(); base.OnFormClosed(e); }
   // 最近一次正常大小时的真实位置。窗口库自己记的那份会多算一条标题栏，不用它
-  Rectangle good; void Note() { if (IsHandleCreated && !IsIconic(Handle) && !IsZoomed(Handle)) good = Now(); }
+  Rectangle good; void Note() { if (IsHandleCreated && Visible && !IsIconic(Handle) && !IsZoomed(Handle)) good = Now(); }
   Rectangle Now() { RECT r; GetWindowRect(Handle, out r); return Rectangle.FromLTRB(r.L, r.T, r.R, r.B); }
   void Save() { var r = good; if (r.Width < 200) return; try { File.WriteAllText(Place, r.X + "," + r.Y + "," + r.Width + "," + r.Height + "," + (IsZoomed(Handle) ? 1 : 0)); } catch { } }
   /** 底边不伸到任务栏下面。下边有一圈看不见的边框，允许它压过去。shrink：拉高时缩回来，否则整体上移。 */
@@ -139,7 +150,7 @@ class Shell : Form {
   void Settle(bool shrink) { if (IsIconic(Handle) || IsZoomed(Handle)) return; var n = Now(); var f = Fit(n, shrink); if (f != n) SetWindowPos(Handle, IntPtr.Zero, f.X, f.Y, f.Width, f.Height, 0x14); }
   bool dragging, restoring, away; Rectangle from;
   protected override void WndProc(ref Message m) {
-    if (m.Msg == Program.Show) { if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal; Activate(); SetForegroundWindow(Handle); return; }
+    if (m.Msg == Program.Show) { Reveal(); return; }
     if (m.Msg == 0x83 && m.WParam != IntPtr.Zero) {      // 去掉标题栏，但保留系统的阴影、圆角、贴边分屏和左右下三边的拉伸
       var a = (RECT)Marshal.PtrToStructure(m.LParam, typeof(RECT)); int top = a.T; base.WndProc(ref m); var b = (RECT)Marshal.PtrToStructure(m.LParam, typeof(RECT));
       uint d = GetDpiForWindow(Handle); b.T = WindowState == FormWindowState.Maximized || IsZoomed(Handle) ? top + GetSystemMetricsForDpi(33, d) + GetSystemMetricsForDpi(92, d) : top; Marshal.StructureToPtr(b, m.LParam, false); m.Result = IntPtr.Zero; return;
