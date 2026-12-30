@@ -156,3 +156,13 @@ test('备份：一天一份，只留三份，坏了不顶替', async () => {
     const c = new DatabaseSync(r.file, { readOnly: true }); assert.equal(c.prepare('SELECT count(*) n FROM conv').get().n, 2); c.close(); db.close(); await assert.rejects(backupNow({ src: path.join(dir, '没有.db'), dir: to, force: true })); assert.equal(backups(to).length, 3);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('Windows 系统代理转环境变量：开启才生效、支持分协议、保底放行本机', async () => {
+  const { parseWinProxy, winProxyEnv } = await import('../lib/util.mjs');
+  assert.deepEqual(parseWinProxy('    ProxyEnable    REG_DWORD    0x1\r\n    ProxyServer    REG_SZ    127.0.0.1:7897\r\n    ProxyOverride    REG_SZ    localhost;127.*;*.local;<local>\r\n'), { HTTP_PROXY: 'http://127.0.0.1:7897', HTTPS_PROXY: 'http://127.0.0.1:7897', NO_PROXY: 'localhost,127.0.0.1,::1,.local' });
+  assert.deepEqual(parseWinProxy('    ProxyEnable    REG_DWORD    0x1\r\n    ProxyServer    REG_SZ    http=127.0.0.1:7899;https=127.0.0.1:7897;socks=127.0.0.1:7898\r\n'), { HTTP_PROXY: 'http://127.0.0.1:7899', HTTPS_PROXY: 'http://127.0.0.1:7897', NO_PROXY: 'localhost,127.0.0.1,::1' });
+  assert.deepEqual(parseWinProxy('    ProxyEnable    REG_DWORD    0x1\r\n    ProxyServer    REG_SZ    socks=127.0.0.1:7898\r\n'), { HTTP_PROXY: 'socks5://127.0.0.1:7898', HTTPS_PROXY: 'socks5://127.0.0.1:7898', NO_PROXY: 'localhost,127.0.0.1,::1' });
+  assert.deepEqual(parseWinProxy('    ProxyEnable    REG_DWORD    0x0\r\n    ProxyServer    REG_SZ    127.0.0.1:7897\r\n'), {});
+  assert.deepEqual(parseWinProxy('    ProxyEnable    REG_DWORD    0x1\r\n    ProxyServer    REG_SZ    \r\n    ProxyOverride    REG_SZ    localhost\r\n'), {});
+  assert.deepEqual(winProxyEnv({ HTTPS_PROXY: 'http://custom:8080' }), {});
+});
