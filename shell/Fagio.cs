@@ -73,6 +73,7 @@ class Shell : Form {
   void Do(string m) {
     if (m == "min") WindowState = FormWindowState.Minimized; else if (m == "max") WindowState = WindowState == FormWindowState.Maximized ? FormWindowState.Normal : FormWindowState.Maximized; else if (m == "close") Close();
     else if (m.StartsWith("web ")) Pane(m.Substring(4));
+    else if (m.StartsWith("app ")) AppPane(m.Substring(4));
     else if (m == "top" && WindowState == FormWindowState.Normal) { ReleaseCapture(); SendMessage(Handle, 0xA1, (IntPtr)12, IntPtr.Zero); }
     else if (m.StartsWith("bg#") && m.Length == 9) { try { var k = ColorTranslator.FromHtml(m.Substring(2)); BackColor = k; web.DefaultBackgroundColor = k; int dark = k.GetBrightness() < 0.5 ? 1 : 0; DwmSetWindowAttribute(Handle, 20, ref dark, 4); } catch { } }
   }
@@ -125,7 +126,57 @@ class Shell : Form {
   // 网页先开空窗口、再往里写内容的，要把窗口真正交给它。带地址的直接在新标签里打开，否则 AI 的工具认不出来
   async void Child(Tab by, CoreWebView2NewWindowRequestedEventArgs x, CoreWebView2Deferral d) { var t = new Tab { Id = Birth(by, "") }; try { if (await Make(t)) x.NewWindow = t.C; } catch { } finally { d.Complete(); } }
   async void Mark(Tab t) { try { using (var s = await t.C.GetFaviconAsync(CoreWebView2FaviconImageFormat.Png)) using (var b = new MemoryStream()) { if (s != null) s.CopyTo(b); Say("{\"id\":" + Q(t.Id) + ",\"icon\":" + Q(b.Length > 0 && b.Length < 60000 ? "data:image/png;base64," + Convert.ToBase64String(b.ToArray()) : "") + "}"); } } catch { } }
-  bool act = true; void Tell() { if (web.CoreWebView2 != null) try { web.CoreWebView2.PostWebMessageAsString((WindowState == FormWindowState.Maximized ? "max" : "normal") + (act ? " on" : " off") + " tabs"); } catch { } }
+  /* 内置网页应用（如 Dot / Gemini）：独立 WebView2 资料夹（无调试端口），与右侧 AI 浏览器完全隔离，切走只移出屏幕不销毁。 */
+  readonly System.Collections.Generic.Dictionary<string, Tab> apps = new System.Collections.Generic.Dictionary<string, Tab>(); System.Threading.Tasks.Task<CoreWebView2Environment> aenv; Rectangle aspot; string afront = "-";
+  string AppData { get { return Path.Combine(Program.Data, "apps"); } }
+  void SayApp(string json) { if (web.CoreWebView2 != null) try { web.CoreWebView2.PostWebMessageAsString("app " + json); } catch { } }
+  void LayApp() { foreach (var t in apps.Values) if (aspot.Width > 0) { var r = t.Id == afront ? aspot : new Rectangle(-aspot.Width - 9000, aspot.Y, aspot.Width, aspot.Height); if (t.V.Bounds != r) t.V.Bounds = r; } }
+  void AppState(Tab t, bool busy) { var c = t.C; if (c == null || !apps.ContainsKey(t.Id)) return; SayApp("{\"id\":" + Q(t.Id) + ",\"on\":true,\"url\":" + Q(c.Source) + ",\"title\":" + Q(c.DocumentTitle) + ",\"back\":" + B(c.CanGoBack) + ",\"fwd\":" + B(c.CanGoForward) + ",\"busy\":" + B(busy) + "}"); }
+  void ShutApp(Tab t) { if (!apps.Remove(t.Id)) return; if (inPane == t) inPane = null; t.Ready = false; Controls.Remove(t.V); try { t.V.Dispose(); } catch { } if (apps.Count == 0) aenv = null; SayApp("{\"id\":" + Q(t.Id) + ",\"on\":false}"); }
+  static bool AppUrl(string u) { Uri x; return Uri.TryCreate(u, UriKind.Absolute, out x) && (x.Scheme == "https" || x.Scheme == "http") && !(x.IsLoopback && x.Port == new Uri(Program.Url).Port); }
+  void AppPane(string m) {
+    var a = m.Split(new[] { ' ' }, 3); string op = a[0], id = a.Length > 1 ? a[1] : "", v = a.Length > 2 ? a[2] : ""; Tab t; apps.TryGetValue(id, out t); var c = t == null ? null : t.C;
+    try {
+      if (op == "open") { if (!AppUrl(v)) return; if (t == null) LaunchApp(id, v); else if (c == null) t.Want = v; else if (v != "" && (c.Source == "" || c.Source == "about:blank")) c.Navigate(v); }
+      else if (op == "home") { if (!AppUrl(v)) return; if (t == null) LaunchApp(id, v); else if (c != null) c.Navigate(v); else t.Want = v; }
+      else if (op == "at") { var n = id.Split(','); aspot = new Rectangle(int.Parse(n[0]), int.Parse(n[1]), Math.Max(1, int.Parse(n[2])), Math.Max(1, int.Parse(n[3]))); afront = v == "" ? "-" : v; LayApp(); }
+      else if (op == "close") { if (t != null) ShutApp(t); } else if (op == "closeall") { foreach (var x in new System.Collections.Generic.List<Tab>(apps.Values)) ShutApp(x); }
+      else if (op == "clear") { WipeApp(); } else if (c == null) return;
+      else if (op == "back") c.GoBack(); else if (op == "fwd") c.GoForward(); else if (op == "reload") c.Reload(); else if (op == "stop") c.Stop(); else if (op == "focus") t.V.Focus(); else if (op == "out") Outside(c.Source);
+    } catch { }
+  }
+  async void WipeApp() {
+    try {
+      CoreWebView2 c = null; foreach (var x in apps.Values) if (x.C != null) { c = x.C; break; }
+      if (c != null) { await c.Profile.ClearBrowsingDataAsync(); foreach (var x in apps.Values) if (x.C != null) x.C.Reload(); }
+      SayApp("{\"wiped\":true}");
+    } catch { }
+  }
+  async void LaunchApp(string id, string url) {
+    var t = new Tab { Id = id, Want = url }; var p = t.V = new WebView2(); apps[id] = t; p.DefaultBackgroundColor = BackColor; p.Anchor = AnchorStyles.Top | AnchorStyles.Left; p.TabStop = false; LayApp(); Controls.Add(p); p.BringToFront();
+    p.GotFocus += (o, x) => { inPane = t; };
+    p.KeyDown += (o, x) => { if (x.Control && !x.Alt && !x.Shift && x.KeyCode == Keys.B) { x.Handled = true; SayApp("{\"key\":\"b\"}"); web.Focus(); } };
+    try {
+      if (aenv == null) aenv = CoreWebView2Environment.CreateAsync(null, AppData, new CoreWebView2EnvironmentOptions("--disable-features=CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows --disable-renderer-backgrounding"));
+      await p.EnsureCoreWebView2Async(await aenv); if (!apps.ContainsKey(id)) return; t.Ready = true; var c = p.CoreWebView2;
+      c.Settings.IsStatusBarEnabled = false;
+      c.PermissionRequested += (o, x) => { bool ok = x.PermissionKind == CoreWebView2PermissionKind.Microphone || x.PermissionKind == CoreWebView2PermissionKind.Notifications || x.PermissionKind == CoreWebView2PermissionKind.ClipboardRead; x.State = ok ? CoreWebView2PermissionState.Allow : CoreWebView2PermissionState.Default; };
+      c.NavigationStarting += (o, x) => { if (!AppUrl(x.Uri)) x.Cancel = true; else AppState(t, true); };
+      c.NavigationCompleted += (o, x) => AppState(t, false); c.SourceChanged += (o, x) => AppState(t, false); c.DocumentTitleChanged += (o, x) => AppState(t, false); c.HistoryChanged += (o, x) => AppState(t, false);
+      c.NewWindowRequested += (o, x) => {
+        if (Quiet == null && x.IsUserInitiated && x.WindowFeatures.HasSize) return;
+        x.Handled = true;
+        if (AppUrl(x.Uri)) {
+          Uri cur, next;
+          if (Uri.TryCreate(c.Source, UriKind.Absolute, out cur) && Uri.TryCreate(x.Uri, UriKind.Absolute, out next) && (next.Host == cur.Host || next.Host.EndsWith(".google.com") || next.Host.EndsWith(".openai.com") || next.Host.EndsWith(".chatgpt.com"))) c.Navigate(x.Uri);
+          else Outside(x.Uri);
+        }
+      };
+      c.ProcessFailed += (o, x) => { if (x.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited) BeginInvoke((Action)(() => ShutApp(t))); };
+      c.Navigate(t.Want); AppState(t, true);
+    } catch (Exception x) { ShutApp(t); SayApp("{\"id\":" + Q(id) + ",\"fail\":" + Q(x.Message) + "}"); }
+  }
+  bool act = true; void Tell() { if (web.CoreWebView2 != null) try { web.CoreWebView2.PostWebMessageAsString((WindowState == FormWindowState.Maximized ? "max" : "normal") + (act ? " on" : " off") + " tabs apps"); } catch { } }
   protected override void OnActivated(EventArgs e) { base.OnActivated(e); act = true; Tell(); if (inPane != null) inPane.V.Focus(); else if (web.Visible) web.Focus(); }
   protected override void OnDeactivate(EventArgs e) { base.OnDeactivate(e); act = false; Tell(); }
   protected override void OnResize(EventArgs e) { base.OnResize(e); Note(); Tell(); }

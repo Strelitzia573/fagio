@@ -5,7 +5,9 @@ import { body, row, toUrl, isLocal, fromFile } from './panel.js';
 import { ZH, EN, RATES, gather, sentences, spotsOf } from './read.js';
 import { known } from './hl.js';
 import { KIND, kindOf, shapeOf, brief, past, story, noteOf } from './tool.js';
-const $ = (s, r = document) => r.querySelector(s), ALL = ['claude', 'codex', 'agy'], ORDER = ['claude', 'agy', 'codex'], LABEL = { claude: 'Claude', codex: 'GPT', agy: 'Gemini' };
+const $ = (s, r = document) => r.querySelector(s), ALL = ['claude', 'codex', 'agy'], ORDER = ['claude', 'agy', 'codex'], LABEL = { claude: 'Claude', codex: 'GPT', agy: 'Antigravity' };
+const APPS = { dot: { id: 'dot', name: 'Dot', url: 'https://chatgpt.com/dots', area: 'codex', pill: '云端' }, gemini: { id: 'gemini', name: 'Gemini', url: 'https://gemini.google.com/app', area: 'gemini', pill: '网页' } };
+const A = { can: false, cur: '', rect: '0,0,800,600', st: { dot: {}, gemini: {} } };
 /** 正在用的几家。停用的不在里面，过去的用量和对话仍用 ALL、ORDER 显示。 */
 let P = ALL; const isOff = (p) => !!S.cfg?.off?.[p];
 const I = (d) => `<svg viewBox="0 0 24 24">${d}</svg>`;
@@ -26,12 +28,12 @@ const fmt = (n) => n == null ? '–' : n < 1e4 ? Math.round(n).toLocaleString() 
 const dot = (a) => `<i class="dot ${a || ''}"></i>`, base = (m) => (m || '').replace(/-(low|medium|high|xhigh|max)$/, '');
 const theme = () => { const t = localStorage.theme || 'auto'; document.documentElement.dataset.theme = t === 'auto' ? (matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light') : t; $('meta[name=theme-color]').content = getComputedStyle(document.documentElement).getPropertyValue(document.documentElement.classList.contains('bare') ? '--bg' : '--side').trim(); window.chrome?.webview?.postMessage('bg' + $('meta[name=theme-color]').content); };        // 窗口最上面那条标题栏跟着界面变色
 /* 在自己的窗口外壳里：左上角画红黄绿三个按钮，点了告诉外壳去做 */
-const HOST = window.chrome?.webview; if (HOST) { document.documentElement.classList.add('shell'); $('#lights').hidden = $('#edge').hidden = false; $('#lights').onclick = (e) => { const b = e.target.closest('[data-w]'); if (b) HOST.postMessage(b.dataset.w); }; $('#edge').onmousedown = (e) => { if (e.button === 0) HOST.postMessage('top'); }; HOST.addEventListener('message', (e) => { const s = String(e.data); if (s.startsWith('web ')) return fromShell(JSON.parse(s.slice(4))); const [z, a, w] = s.split(' '); if (w === 'tabs' && !W.can) { W.can = true; document.documentElement.classList.add('wp'); wsay('closeall'); top(); } document.documentElement.classList.toggle('max', z === 'max'); document.documentElement.classList.toggle('away', a === 'off'); }); }
+const HOST = window.chrome?.webview; if (HOST) { document.documentElement.classList.add('shell'); $('#lights').hidden = $('#edge').hidden = false; $('#lights').onclick = (e) => { const b = e.target.closest('[data-w]'); if (b) HOST.postMessage(b.dataset.w); }; $('#edge').onmousedown = (e) => { if (e.button === 0) HOST.postMessage('top'); }; HOST.addEventListener('message', (e) => { const s = String(e.data); if (s.startsWith('web ')) return fromShell(JSON.parse(s.slice(4))); if (s.startsWith('app ')) return fromApp(JSON.parse(s.slice(4))); const [z, a, w, ap] = s.split(' '); if (w === 'tabs' && !W.can) { W.can = true; document.documentElement.classList.add('wp'); wsay('closeall'); top(); } if (ap === 'apps' && !A.can) { A.can = true; asay('closeall'); if (S.page === 'app' && A.cur) launchApp(A.cur); appBar(); appSpot(); } document.documentElement.classList.toggle('max', z === 'max'); document.documentElement.classList.toggle('away', a === 'off'); }); }
 const BARE = matchMedia('(display-mode: window-controls-overlay)'), skin = () => { const R = document.documentElement.classList; R.toggle('bare', BARE.matches); R.toggle('app', !BARE.matches && matchMedia('(display-mode: standalone), (display-mode: minimal-ui)').matches); theme(); }; skin(); BARE.onchange = skin; matchMedia('(prefers-color-scheme:dark)').onchange = theme;
 
 /* ── 侧栏 ── */
 $('#b-side').innerHTML = IC.side; $('#b-new').innerHTML = IC.plus + '新对话'; $('.search span').innerHTML = IC.search; $('#b-usage').innerHTML = IC.chart + '用量'; $('#b-set').innerHTML = IC.gear + '设置';
-const toggleSide = () => { $('#pop').hidden = true; W.fold = false; document.body.classList.toggle(narrow() ? 'showside' : 'noside'); top(); }; $('#shade').onclick = () => { document.body.classList.remove('showside'); top(); };
+const toggleSide = () => { $('#pop').hidden = true; W.fold = false; document.body.classList.toggle(narrow() ? 'showside' : 'noside'); top(); appBar(); appSpot(); }; $('#shade').onclick = () => { document.body.classList.remove('showside'); top(); appBar(); appSpot(); };
 const closeDrawer = () => document.body.classList.remove('showside');
 // 首页只放置顶和最近，其余项目收进“全部项目”。示例和测试不打扰首页。
 const isDemo = (p) => p === '示例' || /^_+测试/.test(p), isNoise = (c) => isDemo(c.project) || /AppData[\\/]Local[\\/]Temp/i.test(c.cwd || ''), pj = (n) => S.projects[n] || {}, pname = (n) => pj(n).alias || (n === '随便聊' ? '日常' : n);
@@ -67,24 +69,33 @@ setInterval(() => { if (!document.hidden && resetDue() && Date.now() - quotaAt >
 const big = (n) => { const [v, u] = n >= 1e8 ? [n / 1e8, ' 亿'] : n >= 1e4 ? [n / 1e4, ' 万'] : [n, '']; return u ? (v >= 100 ? Math.round(v) : v.toFixed(v >= 10 ? 1 : 2)) + u : String(v); };
 function card() {
   const Q = $('#quota'); if (!Q) return; const one = S.area !== 'all' ? S.area : null; Q.className = one || 'all'; let h;
-  if (!S.lim) h = '<div class="qr"><i class="spin"></i></div>';
+  if (one === 'gemini') h = `<div class="qh"><b>Gemini 网页端</b><span>独立额度</span></div><div class="qf"><span>不占 Antigravity 配额</span>${A.can ? '<button class="lk" style="margin-left:auto" data-awipe="1">清除登录</button>' : ''}</div>`;
+  else if (!S.lim) h = '<div class="qr"><i class="spin"></i></div>';
   else if (one) { const a = winOf(one, 300), b = winOf(one, 10080), t = S.lim.today?.[one], old = S.lim[one]?.at && Date.now() - S.lim[one].at > 36e5; const g = (x, n, none) => `<div class="qg"><svg viewBox="0 0 48 48">${ring(x?.left)}<text x="24" y="24">${x ? Math.round(x.left) : '–'}</text></svg><div><b>${n}</b><small>${x ? (x.at ? `${esc(x.at)} 恢复` : '') : none}</small></div></div>`;
     h = !S.info[one]?.login ? '<p>未登录</p>' : `<div class="qh"><b>${LABEL[one]}</b><span>剩余 % · <button class="lk" data-qref="${one}" title="立即刷新">刷新</button></span></div><div class="qr">${g(a, '5 小时', one === 'claude' ? '对话后更新' : '暂无')}${g(b, '本周', one === 'claude' ? '对话后更新' : '暂无')}</div><div class="qf"><span>今天 ${big(t?.all ?? t?.n ?? 0)} token</span>${t?.hit != null ? `<span>缓存命中 ${Math.round(t.hit * 100)}%</span>` : ''}${old ? '<span title="对话后更新">稍早</span>' : ''}</div>`; }
   else h = `<div class="qr">${P.map((p) => { const a = winOf(p, 300), b = winOf(p, 10080); return `<button class="q3 ${p}" data-area="${p}" title="${LABEL[p]}：5 小时剩 ${a ? Math.round(a.left) + '%' : '未知'}，本周剩 ${b ? Math.round(b.left) + '%' : '未知'}"><svg viewBox="0 0 48 48">${ring(b?.left, 21, 4)}${ring(a?.left, 14.5, 4, 'in')}<text x="24" y="24">${b ? Math.round(b.left) : '–'}</text></svg><small>${LABEL[p]}</small></button>`; }).join('')}</div><div class="qf"><span>外圈 本周　内圈 5 小时</span><button class="lk" style="margin-left:auto" data-qref="all" title="立即刷新">刷新</button></div>`;
   if (Q._h !== h) { Q._h = h; Q.innerHTML = h; }
 }
+const appRow = (id, label) => { const x = APPS[id]; return `<div class="cv web-app${S.page === 'app' && A.cur === id ? ' on' : ''}" role="button" tabindex="0" data-app="${id}"><i class="adot ${id}"></i><span class="t">${esc(label || x.name)}</span><em class="pill">${esc(x.pill)}</em></div>`; };
 function side() {
   P = ALL.filter((p) => !isOff(p)); if (isOff(S.area)) S.area = localStorage.area = 'all'; card();
-  const A = $('#areas'), ah = ['all', ...P].map((a) => `<button role="tab" aria-selected="${S.area === a}" data-area="${a}">${a === 'all' ? '全部' : dot(a) + LABEL[a] + areaLamp(a)}</button>`).join(''); if (A._h !== ah) { A._h = ah; A.innerHTML = ah; }
+  const tabs = ['all', ...ORDER.filter((p) => !isOff(p)), 'gemini'];
+  const AEl = $('#areas'), ah = tabs.map((a) => `<button role="tab" aria-selected="${S.area === a}" data-area="${a}">${a === 'all' ? '全部' : a === 'gemini' ? 'Gemini' : dot(a) + LABEL[a] + areaLamp(a)}</button>`).join(''); if (AEl._h !== ah) { AEl._h = ah; AEl.innerHTML = ah; }
   $('#b-usage').classList.toggle('on', S.page === 'usage'); $('#b-set').classList.toggle('on', S.page === 'set');
   const T = $('#tree'), y = T.scrollTop, L = mine(), N = S.nav; let h = '';
-  if (S.hits) { T._h = null; const r = S.hits.filter((x) => S.area === 'all' || x.area === S.area); T.innerHTML = `<h6>搜索结果</h6>` + (r.map((x) => `<div class="cv hit" role="button" tabindex="0" data-id="${esc(x.id)}" data-seq="${x.seq || ''}">${dot(x.area)}<span class="t">${esc(x.title)}${x.snip ? `<small>${esc(x.snip.replace(/\s+/g, ' '))}</small>` : ''}</span></div>`).join('') || '<p class="mute">无结果</p>'); return; }
+  if (S.hits) { T._h = null; const r = S.hits.filter((x) => S.area === 'all' || S.area === 'gemini' || x.area === S.area); T.innerHTML = `<h6>搜索结果</h6>` + (r.map((x) => `<div class="cv hit" role="button" tabindex="0" data-id="${esc(x.id)}" data-seq="${x.seq || ''}">${dot(x.area)}<span class="t">${esc(x.title)}${x.snip ? `<small>${esc(x.snip.replace(/\s+/g, ' '))}</small>` : ''}</span></div>`).join('') || '<p class="mute">无结果</p>'); return; }
+  if (S.area === 'gemini') {
+    h = `<h6>网页端</h6>${appRow('gemini', 'Gemini 网页与 Agent')}<p class="mute" style="margin-top:10px;line-height:1.6">需要读本地文件夹或改代码时，切到 Antigravity 即可。</p>`;
+    if (T._h === h) return; T._h = h; T.innerHTML = h; T.scrollTop = 0; return;
+  }
   const count = new Map(); for (const c of L) count.set(c.project, (count.get(c.project) || 0) + 1);
   if (N.v === 'home') {
+    if (S.area === 'codex') h += `<h6>云端助手</h6>${appRow('dot', 'Dot')}`;
     const pp = [...count.keys()].filter((n) => pj(n).pinned && !pj(n).hidden), pc = L.filter((c) => c.pinned), rec = L.filter((c) => !c.pinned && (c.busy || !isNoise(c)) && !pj(c.project).hidden).filter((c, i) => i < 10 || state(c)[0]);
     if (pp.length || pc.length) h += `<h6>置顶</h6>${pp.map((n) => projRow(n, count.get(n))).join('')}${pc.map((c) => convRow(c)).join('')}`;
     h += rec.length ? `<h6>最近</h6>${rec.map((c) => convRow(c, null, [...LOOSE, 'Claude Code', 'Codex'].includes(pname(c.project)) ? '' : pname(c.project))).join('')}` : '<p class="mute">没有对话</p>';
     h += `<div class="cv all" role="button" tabindex="0" data-nav="projects">${IC.folder}<span class="t">全部项目</span>${IC.chev}</div>`;
+    if (S.area === 'all') h += `<h6>内置网页</h6>${appRow('dot', 'GPT · Dot')}${appRow('gemini', 'Gemini')}`;
     if (S.scan.running) { const p = ALL.reduce((s, k) => s + (S.scan[k] || 0), 0) / 3; h += `<div class="scan">正在导入 ${Math.round(p * 100)}%<div class="bar"><i style="width:${p * 100}%"></i></div></div>`; }
   } else if (N.v === 'projects') {
     const on = [...count.keys()].filter((n) => !pj(n).hidden && !/^_+测试/.test(n)), arch = S.convs.filter((c) => c.archived && (S.area === 'all' || c.area === S.area)).length + [...count.keys()].filter((n) => pj(n).hidden).length;
@@ -111,7 +122,9 @@ $('#side').onclick = safe(async (e) => {
   const b = e.target.closest('button,[role=button]'); if (!b) return; const d = b.dataset;
   if (b.id === 'b-side') return toggleSide(); if (b.id === 'b-new') return newChat(S.nav.v === 'project' ? S.nav.p : null); if (b.id === 'b-usage') return go('usage'); if (b.id === 'b-set') return go('set');
   if (d.qref) { quota(d.qref === 'all' ? '' : d.qref, true); return toast('正在刷新额度…'); }
-  if (d.area) { S.area = localStorage.area = d.area; side(); return jump(d.area); }
+  if (d.awipe) return dialog('<h3>清除内置网页登录</h3><p>这会清除 Dot 和 Gemini 内置网页的登录状态和缓存，不影响右侧 AI 浏览器。</p><div class="row"><button class="btn bad" value="ok">清除</button><button class="btn" value="">取消</button></div>', (v) => { if (v) asay('clear'); });
+  if (d.app) { closeDrawer(); return openApp(d.app); }
+  if (d.area) { S.area = localStorage.area = d.area; side(); if (d.area === 'gemini') return openApp('gemini'); if (S.page === 'app') { if (!S.d && !S.new) return d.area === 'all' ? newChat() : jump(d.area); S.page = 'chat'; draw(); } return jump(d.area); }
   if (d.nav) { S.nav = { v: d.nav }; $('#tree').scrollTop = 0; return side(); }
 
   if (d.odd) { S.odd = !S.odd; return side(); }
@@ -139,7 +152,7 @@ const keep = () => { $('#tip').hidden = true; if (R) closeVoice(R); closeQ('add'
 
 function go(p) { keep(); token(); closeDrawer(); S.page = p; draw(); }
 function newChat(project) {
-  keep(); token(); closeDrawer(); const c = project && S.convs.find((x) => x.project === project && x.cwd && !x.lost && !x.archived), a = S.area !== 'all' ? S.area : S.cfg.defaults.provider;
+  keep(); token(); closeDrawer(); if (S.area === 'gemini') S.area = localStorage.area = 'all'; const c = project && S.convs.find((x) => x.project === project && x.cwd && !x.lost && !x.archived), a = S.area !== 'all' ? S.area : S.cfg.defaults.provider;
   S.id = null; S.d = null; S.page = 'chat'; S.hand = null; S.goal = false; S.new = c ? { project, cwd: c.cwd } : { project: '随便聊', cwd: null }; slot = { key: dkey() }; S.pics = [...draftOf(dkey()).p]; history.replaceState(null, '', location.pathname); setPick(a); draw(); $('#in')?.focus();
 }
 const permOf = (p) => S.cfg.defaults.perms?.[p] || S.cfg.defaults.perm;
@@ -148,7 +161,7 @@ const MODELS = {}; async function loadModels(p) { if (!MODELS[p]) MODELS[p] = aw
 /** 点哪家就直接回到那家最近用的对话；已经在那家就不动。 */
 const lastIn = () => { if (S.d) localStorage.lastIn = JSON.stringify({ ...stored('lastIn', {}), [S.d.conv.area]: S.id }); };
 async function jump(a) {
-  lastIn(); if (a === 'all' || S.page === 'chat' && S.d?.conv.area === a) return;
+  lastIn(); if (a === 'all' || a === 'gemini' || S.page === 'chat' && S.d?.conv.area === a) return;
   const L = S.convs.filter((c) => c.area === a && !c.archived), c = L.find((x) => x.id === stored('lastIn', {})[a]) || L.filter((x) => !isNoise(x)).sort((x, y) => y.updated - x.updated)[0]; return c ? open(c.id) : newChat();
 }
 async function open(id, seq, { skipKeep } = {}) {
@@ -888,10 +901,65 @@ function on(e) {
   }
   if (S.page === 'chat') paint();
 }
-function draw() { side(); top(); dock(); if (S.page === 'usage') safe(usage)(); else if (S.page === 'set') settings(); else view(); }
+/* ── 内置网页应用（Dot / Gemini，占满主聊天区、独立无调试端口 WebView2） ── */
+for (const [k, i] of Object.entries({ side: 'side', back: 'back', fwd: 'fwd', reload: 'reload', home: 'globe', out: 'out' })) { const b = $(`#abar [data-ab=${k}]`); if (b) b.innerHTML = IC[i]; }
+const asay = (s) => HOST?.postMessage('app ' + s);
+function launchApp(id) { const x = APPS[id]; if (!x || !A.can) return; const st = A.st[id] ||= {}; if (!st.live) { st.live = true; asay(`open ${id} ${x.url}`); } }
+function openApp(id) {
+  const x = APPS[id]; if (!x) return; keep(); token(); S.page = 'app'; A.cur = id;
+  if (A.can) launchApp(id);
+  draw(); if (A.can) asay('focus ' + id);
+}
+function appBar() {
+  const x = APPS[A.cur], st = A.st[A.cur] || {}, hid = narrow() ? !document.body.classList.contains('showside') : document.body.classList.contains('noside');
+  const sb = $('#abar [data-ab=side]'); if (sb) sb.hidden = !hid;
+  if (!x) return;
+  const B = (k) => $(`#abar [data-ab=${k}]`);
+  B('back').disabled = !A.can || !st.back; B('fwd').disabled = !A.can || !st.fwd; B('reload').disabled = B('home').disabled = !A.can;
+  B('reload').title = st.busy ? '停止' : '刷新'; B('reload').innerHTML = st.busy ? IC.x : IC.reload;
+  $('#atitle').textContent = st.title || x.name; $('#atitle').title = st.url || x.url;
+  const sp = $('#aspot');
+  if (!A.can) sp.innerHTML = `<div class="no"><b>${esc(x.name)}</b><p>${HOST ? '请关闭并重新打开 Fagio 窗口以启用内置网页' : '内置网页仅在 Fagio 桌面窗口中可用'}</p><button class="btn pri" data-ab="out">在默认浏览器中打开</button></div>`;
+  else if (sp.innerHTML) sp.innerHTML = '';
+}
+let appSpotWas = '';
+function appSpot() {
+  if (!A.can) return;
+  const on = S.page === 'app' && !!A.cur && !!A.st[A.cur]?.live, r = $('#aspot').getBoundingClientRect(), k = devicePixelRatio;
+  const off = !on || r.width <= 1 || $('#dlg').open || narrow() && document.body.classList.contains('showside') || hits($('#pop'), r) || hits($('#qa'), r) || hits($('#tip'), r);
+  if (on && r.width > 1) A.rect = [r.left * k, r.top * k, r.width * k, r.height * k].map(Math.round).join();
+  const s = `${A.rect} ${off ? '-' : A.cur}`; if (s !== appSpotWas) { appSpotWas = s; asay('at ' + s); }
+}
+function fromApp(o) {
+  if (o.wiped) return toast('已清除内置网页登录');
+  if (o.key === 'b') return toggleSide();
+  const st = A.st[o.id]; if (!st) return;
+  if (o.fail) { st.live = false; toast('没能打开：' + o.fail); return appBar(); }
+  if (!o.on) { st.live = false; return appBar(); }
+  Object.assign(st, { url: o.url, title: o.title, back: o.back, fwd: o.fwd, busy: o.busy });
+  if (S.page === 'app' && A.cur === o.id) { appBar(); appSpot(); }
+}
+$('#appview').onclick = (e) => {
+  const b = e.target.closest('[data-ab]')?.dataset.ab, x = APPS[A.cur], st = A.st[A.cur] || {}; if (!b) return;
+  if (b === 'side') return toggleSide();
+  if (b === 'chat') { if (S.area === 'gemini') S.area = localStorage.area = 'all'; if (!S.d && !S.new) return newChat(); S.page = 'chat'; return draw(); }
+  if (b === 'out') return A.can && st.live ? asay('out ' + A.cur) : window.open(st.url || x?.url, '_blank', 'noopener');
+  if (!A.can || !x) return;
+  if (b === 'home') return asay(`home ${x.id} ${x.url}`);
+  if (st.live) asay(`${b === 'reload' && st.busy ? 'stop' : b} ${x.id}`);
+};
+new ResizeObserver(appSpot).observe($('#aspot')); addEventListener('resize', appSpot); { const m = new MutationObserver(appSpot); for (const q of ['#pop', '#qa', '#tip', '#dlg']) m.observe($(q), { attributes: true, childList: true }); m.observe(document.body, { attributes: true, attributeFilter: ['class'] }); }
+
+function draw() {
+  const isApp = S.page === 'app';
+  $('#top').hidden = $('#view').hidden = $('#dock').hidden = isApp; if (isApp) $('#rd').hidden = true; $('#appview').hidden = !isApp;
+  side();
+  if (isApp) { document.body.classList.remove('home'); appBar(); appSpot(); return; }
+  appSpot(); top(); dock(); if (S.page === 'usage') safe(usage)(); else if (S.page === 'set') settings(); else view();
+}
 async function boot() {
   const b = await api('/api/boot'); Object.assign(S, { convs: b.convs, info: b.info, cfg: b.cfg, scan: b.scan, projects: b.projects }); for (const p of P) if (S.info[p]?.login) loadModels(p);
-  const id = decodeURIComponent(location.hash.slice(1)); if (id && S.convs.some((c) => c.id === id)) await open(id); else newChat();
+  const id = decodeURIComponent(location.hash.slice(1)); if (id && S.convs.some((c) => c.id === id)) await open(id); else if (S.area === 'gemini') { S.new = { project: '随便聊', cwd: null }; setPick(S.cfg.defaults.provider); openApp('gemini'); } else newChat();
 }
 /** 断线重连：补上这段时间的内容，但不把人从正在看的页面拉走。 */
 async function resync() {
