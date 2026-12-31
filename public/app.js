@@ -5,9 +5,9 @@ import { body, row, toUrl, isLocal, fromFile } from './panel.js';
 import { ZH, EN, RATES, gather, sentences, spotsOf } from './read.js';
 import { known } from './hl.js';
 import { KIND, kindOf, shapeOf, brief, past, story, noteOf } from './tool.js';
-const $ = (s, r = document) => r.querySelector(s), ALL = ['claude', 'codex', 'agy'], ORDER = ['claude', 'agy', 'codex'], LABEL = { claude: 'Claude', codex: 'GPT', agy: 'Antigravity' };
-const APPS = { dot: { id: 'dot', name: 'Dot', url: 'https://chatgpt.com/dots', area: 'codex', pill: '云端' }, gemini: { id: 'gemini', name: 'Gemini', url: 'https://gemini.google.com/app', area: 'gemini', pill: '网页' } };
-const A = { can: false, cur: '', rect: '0,0,800,600', st: { dot: {}, gemini: {} } };
+const $ = (s, r = document) => r.querySelector(s), ALL = ['claude', 'codex', 'agy'], ORDER = ['claude', 'agy', 'codex'], LABEL = { claude: 'Claude', codex: 'Codex', agy: 'Antigravity' };
+const APPS = { gemini: { id: 'gemini', name: 'Gemini', url: 'https://gemini.google.com/app', area: 'agy', pill: '网页' }, chatgpt: { id: 'chatgpt', name: 'ChatGPT', url: 'https://chatgpt.com', area: 'codex', pill: '网页' } };
+const A = { can: false, cur: '', rect: '0,0,800,600', st: { gemini: {}, chatgpt: {} } };
 /** 正在用的几家。停用的不在里面，过去的用量和对话仍用 ALL、ORDER 显示。 */
 let P = ALL; const isOff = (p) => !!S.cfg?.off?.[p];
 const I = (d) => `<svg viewBox="0 0 24 24">${d}</svg>`;
@@ -69,8 +69,7 @@ setInterval(() => { if (!document.hidden && resetDue() && Date.now() - quotaAt >
 const big = (n) => { const [v, u] = n >= 1e8 ? [n / 1e8, ' 亿'] : n >= 1e4 ? [n / 1e4, ' 万'] : [n, '']; return u ? (v >= 100 ? Math.round(v) : v.toFixed(v >= 10 ? 1 : 2)) + u : String(v); };
 function card() {
   const Q = $('#quota'); if (!Q) return; const one = S.area !== 'all' ? S.area : null; Q.className = one || 'all'; let h;
-  if (one === 'gemini') h = `<div class="qh"><b>Gemini 网页端</b><span>独立额度</span></div><div class="qf"><span>不占 Antigravity 配额</span>${A.can ? '<button class="lk" style="margin-left:auto" data-awipe="1">清除登录</button>' : ''}</div>`;
-  else if (!S.lim) h = '<div class="qr"><i class="spin"></i></div>';
+  if (!S.lim) h = '<div class="qr"><i class="spin"></i></div>';
   else if (one) { const a = winOf(one, 300), b = winOf(one, 10080), t = S.lim.today?.[one], old = S.lim[one]?.at && Date.now() - S.lim[one].at > 36e5; const g = (x, n, none) => `<div class="qg"><svg viewBox="0 0 48 48">${ring(x?.left)}<text x="24" y="24">${x ? Math.round(x.left) : '–'}</text></svg><div><b>${n}</b><small>${x ? (x.at ? `${esc(x.at)} 恢复` : '') : none}</small></div></div>`;
     h = !S.info[one]?.login ? '<p>未登录</p>' : `<div class="qh"><b>${LABEL[one]}</b><span>剩余 % · <button class="lk" data-qref="${one}" title="立即刷新">刷新</button></span></div><div class="qr">${g(a, '5 小时', one === 'claude' ? '对话后更新' : '暂无')}${g(b, '本周', one === 'claude' ? '对话后更新' : '暂无')}</div><div class="qf"><span>今天 ${big(t?.all ?? t?.n ?? 0)} token</span>${t?.hit != null ? `<span>缓存命中 ${Math.round(t.hit * 100)}%</span>` : ''}${old ? '<span title="对话后更新">稍早</span>' : ''}</div>`; }
   else h = `<div class="qr">${P.map((p) => { const a = winOf(p, 300), b = winOf(p, 10080); return `<button class="q3 ${p}" data-area="${p}" title="${LABEL[p]}：5 小时剩 ${a ? Math.round(a.left) + '%' : '未知'}，本周剩 ${b ? Math.round(b.left) + '%' : '未知'}"><svg viewBox="0 0 48 48">${ring(b?.left, 21, 4)}${ring(a?.left, 14.5, 4, 'in')}<text x="24" y="24">${b ? Math.round(b.left) : '–'}</text></svg><small>${LABEL[p]}</small></button>`; }).join('')}</div><div class="qf"><span>外圈 本周　内圈 5 小时</span><button class="lk" style="margin-left:auto" data-qref="all" title="立即刷新">刷新</button></div>`;
@@ -78,24 +77,21 @@ function card() {
 }
 const appRow = (id, label) => { const x = APPS[id]; return `<div class="cv web-app${S.page === 'app' && A.cur === id ? ' on' : ''}" role="button" tabindex="0" data-app="${id}"><i class="adot ${id}"></i><span class="t">${esc(label || x.name)}</span><em class="pill">${esc(x.pill)}</em></div>`; };
 function side() {
-  P = ALL.filter((p) => !isOff(p)); if (isOff(S.area)) S.area = localStorage.area = 'all'; card();
-  const tabs = ['all', ...ORDER.filter((p) => !isOff(p)), 'gemini'];
-  const AEl = $('#areas'), ah = tabs.map((a) => `<button role="tab" aria-selected="${S.area === a}" data-area="${a}">${a === 'all' ? '全部' : a === 'gemini' ? 'Gemini' : dot(a) + LABEL[a] + areaLamp(a)}</button>`).join(''); if (AEl._h !== ah) { AEl._h = ah; AEl.innerHTML = ah; }
+  P = ALL.filter((p) => !isOff(p)); if (isOff(S.area) || S.area !== 'all' && !P.includes(S.area)) S.area = localStorage.area = 'all'; card();
+  const tabs = ['all', ...ORDER.filter((p) => !isOff(p))];
+  const AEl = $('#areas'), ah = tabs.map((a) => `<button role="tab" aria-selected="${S.area === a}" data-area="${a}">${a === 'all' ? '全部' : dot(a) + LABEL[a] + areaLamp(a)}</button>`).join(''); if (AEl._h !== ah) { AEl._h = ah; AEl.innerHTML = ah; }
   $('#b-usage').classList.toggle('on', S.page === 'usage'); $('#b-set').classList.toggle('on', S.page === 'set');
   const T = $('#tree'), y = T.scrollTop, L = mine(), N = S.nav; let h = '';
-  if (S.hits) { T._h = null; const r = S.hits.filter((x) => S.area === 'all' || S.area === 'gemini' || x.area === S.area); T.innerHTML = `<h6>搜索结果</h6>` + (r.map((x) => `<div class="cv hit" role="button" tabindex="0" data-id="${esc(x.id)}" data-seq="${x.seq || ''}">${dot(x.area)}<span class="t">${esc(x.title)}${x.snip ? `<small>${esc(x.snip.replace(/\s+/g, ' '))}</small>` : ''}</span></div>`).join('') || '<p class="mute">无结果</p>'); return; }
-  if (S.area === 'gemini') {
-    h = `<h6>网页端</h6>${appRow('gemini', 'Gemini 网页与 Agent')}<p class="mute" style="margin-top:10px;line-height:1.6">需要读本地文件夹或改代码时，切到 Antigravity 即可。</p>`;
-    if (T._h === h) return; T._h = h; T.innerHTML = h; T.scrollTop = 0; return;
-  }
+  if (S.hits) { T._h = null; const r = S.hits.filter((x) => S.area === 'all' || x.area === S.area); T.innerHTML = `<h6>搜索结果</h6>` + (r.map((x) => `<div class="cv hit" role="button" tabindex="0" data-id="${esc(x.id)}" data-seq="${x.seq || ''}">${dot(x.area)}<span class="t">${esc(x.title)}${x.snip ? `<small>${esc(x.snip.replace(/\s+/g, ' '))}</small>` : ''}</span></div>`).join('') || '<p class="mute">无结果</p>'); return; }
   const count = new Map(); for (const c of L) count.set(c.project, (count.get(c.project) || 0) + 1);
   if (N.v === 'home') {
-    if (S.area === 'codex') h += `<h6>云端助手</h6>${appRow('dot', 'Dot')}`;
+    if (S.area === 'agy') h += `<h6>网页端</h6>${appRow('gemini', 'Gemini')}`;
+    if (S.area === 'codex') h += `<h6>网页端</h6>${appRow('chatgpt', 'ChatGPT')}`;
     const pp = [...count.keys()].filter((n) => pj(n).pinned && !pj(n).hidden), pc = L.filter((c) => c.pinned), rec = L.filter((c) => !c.pinned && (c.busy || !isNoise(c)) && !pj(c.project).hidden).filter((c, i) => i < 10 || state(c)[0]);
     if (pp.length || pc.length) h += `<h6>置顶</h6>${pp.map((n) => projRow(n, count.get(n))).join('')}${pc.map((c) => convRow(c)).join('')}`;
     h += rec.length ? `<h6>最近</h6>${rec.map((c) => convRow(c, null, [...LOOSE, 'Claude Code', 'Codex'].includes(pname(c.project)) ? '' : pname(c.project))).join('')}` : '<p class="mute">没有对话</p>';
     h += `<div class="cv all" role="button" tabindex="0" data-nav="projects">${IC.folder}<span class="t">全部项目</span>${IC.chev}</div>`;
-    if (S.area === 'all') h += `<h6>内置网页</h6>${appRow('dot', 'GPT · Dot')}${appRow('gemini', 'Gemini')}`;
+    if (S.area === 'all') h += `<h6>网页端</h6>${appRow('gemini', 'Gemini')}${appRow('chatgpt', 'ChatGPT')}`;
     if (S.scan.running) { const p = ALL.reduce((s, k) => s + (S.scan[k] || 0), 0) / 3; h += `<div class="scan">正在导入 ${Math.round(p * 100)}%<div class="bar"><i style="width:${p * 100}%"></i></div></div>`; }
   } else if (N.v === 'projects') {
     const on = [...count.keys()].filter((n) => !pj(n).hidden && !/^_+测试/.test(n)), arch = S.convs.filter((c) => c.archived && (S.area === 'all' || c.area === S.area)).length + [...count.keys()].filter((n) => pj(n).hidden).length;
@@ -122,9 +118,8 @@ $('#side').onclick = safe(async (e) => {
   const b = e.target.closest('button,[role=button]'); if (!b) return; const d = b.dataset;
   if (b.id === 'b-side') return toggleSide(); if (b.id === 'b-new') return newChat(S.nav.v === 'project' ? S.nav.p : null); if (b.id === 'b-usage') return go('usage'); if (b.id === 'b-set') return go('set');
   if (d.qref) { quota(d.qref === 'all' ? '' : d.qref, true); return toast('正在刷新额度…'); }
-  if (d.awipe) return dialog('<h3>清除内置网页登录</h3><p>这会清除 Dot 和 Gemini 内置网页的登录状态和缓存，不影响右侧 AI 浏览器。</p><div class="row"><button class="btn bad" value="ok">清除</button><button class="btn" value="">取消</button></div>', (v) => { if (v) asay('clear'); });
   if (d.app) { closeDrawer(); return openApp(d.app); }
-  if (d.area) { S.area = localStorage.area = d.area; side(); if (d.area === 'gemini') return openApp('gemini'); if (S.page === 'app') { if (!S.d && !S.new) return d.area === 'all' ? newChat() : jump(d.area); S.page = 'chat'; draw(); } return jump(d.area); }
+  if (d.area) { S.area = localStorage.area = d.area; side(); if (S.page === 'app') { if (!S.d && !S.new) return d.area === 'all' ? newChat() : jump(d.area); S.page = 'chat'; draw(); } return jump(d.area); }
   if (d.nav) { S.nav = { v: d.nav }; $('#tree').scrollTop = 0; return side(); }
 
   if (d.odd) { S.odd = !S.odd; return side(); }
@@ -152,7 +147,7 @@ const keep = () => { $('#tip').hidden = true; if (R) closeVoice(R); closeQ('add'
 
 function go(p) { keep(); token(); closeDrawer(); S.page = p; draw(); }
 function newChat(project) {
-  keep(); token(); closeDrawer(); if (S.area === 'gemini') S.area = localStorage.area = 'all'; const c = project && S.convs.find((x) => x.project === project && x.cwd && !x.lost && !x.archived), a = S.area !== 'all' ? S.area : S.cfg.defaults.provider;
+  keep(); token(); closeDrawer(); const c = project && S.convs.find((x) => x.project === project && x.cwd && !x.lost && !x.archived), a = S.area !== 'all' ? S.area : S.cfg.defaults.provider;
   S.id = null; S.d = null; S.page = 'chat'; S.hand = null; S.goal = false; S.new = c ? { project, cwd: c.cwd } : { project: '随便聊', cwd: null }; slot = { key: dkey() }; S.pics = [...draftOf(dkey()).p]; history.replaceState(null, '', location.pathname); setPick(a); draw(); $('#in')?.focus();
 }
 const permOf = (p) => S.cfg.defaults.perms?.[p] || S.cfg.defaults.perm;
@@ -161,7 +156,7 @@ const MODELS = {}; async function loadModels(p) { if (!MODELS[p]) MODELS[p] = aw
 /** 点哪家就直接回到那家最近用的对话；已经在那家就不动。 */
 const lastIn = () => { if (S.d) localStorage.lastIn = JSON.stringify({ ...stored('lastIn', {}), [S.d.conv.area]: S.id }); };
 async function jump(a) {
-  lastIn(); if (a === 'all' || a === 'gemini' || S.page === 'chat' && S.d?.conv.area === a) return;
+  lastIn(); if (a === 'all' || S.page === 'chat' && S.d?.conv.area === a) return;
   const L = S.convs.filter((c) => c.area === a && !c.archived), c = L.find((x) => x.id === stored('lastIn', {})[a]) || L.filter((x) => !isNoise(x)).sort((x, y) => y.updated - x.updated)[0]; return c ? open(c.id) : newChat();
 }
 async function open(id, seq, { skipKeep } = {}) {
@@ -242,16 +237,20 @@ function toolBody(r) {
 const stepList = (l) => `<div class="steps">${l.map((s) => `<div class="${s.status}"><i>${s.status === 'completed' ? '✓' : ''}</i>${esc(s.text)}</div>`).join('')}</div>`;
 /** 每条消息一个独立片段，更新时只替换变了的，不动用户正在选的文字和展开的内容。 */
 const bar = (m, me) => `<div class="ma"><button data-cp="${m.seq}" title="复制">${IC.copy}</button>${me ? '' : `<button data-rd="${m.seq}" title="朗读">${IC.say}</button>`}${me ? `<button data-ed="${m.seq}" title="编辑并重发">${IC.pen}</button>` : ''}<button data-fk="${m.seq}" title="由此分叉">${IC.fork}</button></div>`;
+const aq = (m) => { if (m.role !== 'tool' || m.meta?.name !== 'ask_question') return null; try { const j = JSON.parse(m.meta.raw || m.meta.input || '{}'); return Array.isArray(j.questions) && j.questions.length ? j.questions.map((q, n) => ({ id: String(n), text: q.question || '', multi: !!q.is_multi_select, options: (q.options || []).map((o) => typeof o === 'string' ? { label: o } : { label: o.label || String(o), desc: o.description || '' }) })) : null; } catch { return null; } };
+const choiceCard = (qs, m, answered) => answered ? `<div class="ev"><span>已回答选项</span></div>` : `<div class="ask" data-choice="${m.seq}">${qs.map((q) => `<div data-q="${esc(q.id)}" data-multi="${q.multi ? 1 : ''}"><h4>${dot(m.provider || S.d.conv.area)}${esc(q.text)}</h4>${(q.options || []).map((o) => `<button class="opt" data-o="${esc(o.label)}">${esc(o.label)}${o.desc ? `<small>${esc(o.desc)}</small>` : ''}</button>`).join('')}<input type="text" class="opt" placeholder="其他…"></div>`).join('')}<div class="row"><button class="btn pri" data-a="choose">回答</button></div></div>`;
 function msgs(list) {
   const H = []; let i = 0, last = null;
   while (i < list.length) {
-    const m = list[i], k = m.meta || {};
-    if (m.role === 'tool') { const g = []; do g.push(list[i++]); while (list[i]?.role === 'tool' && !list[i].meta?.say); if (k.say) { const w = m.provider + (m.model || ''), who = w !== last && m.model ? `<div class="who">${esc(nice(m.model))}</div>` : ''; if (m.model) last = w; H.push(`<div class="mw say">${who}<div class="a">${md(k.say)}</div></div>`); } H.push(steps5(g)); continue; }
+    const m = list[i], k = m.meta || {}, aqs = aq(m);
+    if (aqs) { H.push(choiceCard(aqs, m, list.slice(i + 1).some((x) => x.role === 'user'))); i++; continue; }
+    if (m.role === 'tool') { const g = []; do g.push(list[i++]); while (list[i]?.role === 'tool' && !list[i].meta?.say && !aq(list[i])); if (k.say) { const w = m.provider + (m.model || ''), who = w !== last && m.model ? `<div class="who">${esc(nice(m.model))}</div>` : ''; if (m.model) last = w; H.push(`<div class="mw say">${who}<div class="a">${md(k.say)}</div></div>`); } H.push(steps5(g)); continue; }
     if (m.role === 'user') { last = null; H.push(`<div class="u${m.text.length > 900 ? ' long' : ''}${k.failed ? ' failed' : ''}" data-s="${m.seq}"><div>${k.goal ? '<b>目标：</b>' : ''}${said(k.images?.length ? noMark(m.text) : m.text)}${(k.images || []).map((f) => `<img src="/up/${esc(f)}" alt="附图">`).join('')}</div>${k.failed ? `<p>没有送达 <button class="lk" data-retry="${m.seq}">重试</button><button class="lk" data-reuse="${m.seq}">取回</button></p>` : bar(m, 1)}</div>`); }
     else if (m.role === 'assistant') { const w = m.provider + (m.model || ''), who = w !== last ? `<div class="who">${dot(m.provider)}${esc(nice(m.model) || LABEL[m.provider])}</div>` : ''; last = w; H.push(`<div class="mw" data-s="${m.seq}">${who}<div class="a">${withPics(md(m.text), m.seq)}</div>${bar(m)}</div>`); }
     else if (k.kind === 'plan') { const at = list.findLastIndex((x) => x.role === 'user'); if (!(S.d.live.busy && i > at)) { const n = k.steps.filter((x) => x.status === 'completed').length; H.push(`<details class="tl"><summary>${IC.chev}<span>${n === k.steps.length ? `已完成 ${n} 步` : `已完成 ${n}/${k.steps.length} 步`}</span></summary>${stepList(k.steps)}</details>`); } }
     else if (k.kind === 'compact') H.push(`<div class="ev"><span>记忆已压缩${k.pre ? ` · ${K(k.pre)}${k.post ? ` → ${K(k.post)}` : ''}` : ''}</span>${m.text ? `<button data-full="${m.seq}">摘要</button>` : ''}</div>`);
     else if (k.kind === 'handoff') { const s = k.stats || {}; last = null; H.push(`<div class="ev"><span>${s.branch ? '延续对话' : k.from === k.to ? `${LABEL[k.to]} 已跟上` : `${LABEL[k.from]} → ${LABEL[k.to]}`} · ${s.native ? '记忆完整' : s.edited ? '使用你的版本' : `${s.verbatim} 条消息`}</span>${m.text || k.file ? `<button data-full="${m.seq}">详情</button>` : ''}</div>`); }
+    else if (k.kind === 'choices' && Array.isArray(k.questions)) H.push(choiceCard(k.questions, m, list.slice(i + 1).some((x) => x.role === 'user')));
     else if (k.kind === 'error') H.push(`<div class="err">${esc(m.text)}</div>`);
     else H.push(`<div class="ev"><span>${esc(m.text)}</span></div>`);
     i++;
@@ -333,6 +332,14 @@ V.onclick = safe(async (e) => {
   if (d.resume) return api('/api/resume', { conv: S.id });
   if (d.unq) { const cid = S.id, r = await api('/api/unqueue', { conv: cid, id: d.unq }); if (r.item) toast(giveBack(cid, r.item.text, r.item.images || []) ? '已取回' : '已放回原对话的输入框'); return; }
   if (d.o !== undefined) { const q = b.closest('[data-q]'); if (!q.dataset.multi) q.querySelectorAll('.on').forEach((x) => x !== b && x.classList.remove('on')); b.classList.toggle('on'); return; }
+  if (d.a === 'choose') {
+    const k = b.closest('.ask'), qs = [...k.querySelectorAll('[data-q]')], out = [];
+    for (const q of qs) { const f = q.querySelector('input').value.trim(), v = [...q.querySelectorAll('.on')].map((x) => x.dataset.o); if (f) v.push(f); if (!v.length) return toast('请先选择或填写回答'); const h = q.querySelector('h4')?.textContent?.trim(); out.push(qs.length > 1 && h ? `${h}\n${v.join('；')}` : v.join('；')); }
+    const text = out.join('\n\n'), pk = S.pick, inf = S.info[pk.provider];
+    if (!inf?.installed || !inf.login) return toast(`${LABEL[pk.provider]} 还没${inf?.installed ? '登录' : '安装'}，请前往设置`);
+    await api('/api/send', { conv: S.id, provider: pk.provider, model: pk.model === 'default' ? '' : pk.model, effort: effOf(pk), perm: pk.perm, text });
+    stick = true; bottom(true); return;
+  }
   if (d.a) { const k = b.closest('.ask'), id = k.dataset.ask; const o = { conv: S.id, id, allow: d.a !== 'no', always: d.a === 'always' }; if (d.a === 'reply') { o.answers = {}; for (const q of k.querySelectorAll('[data-q]')) { const f = q.querySelector('input').value.trim(), v = [...q.querySelectorAll('.on')].map((x) => x.dataset.o); if (f) v.push(f); if (!v.length) return toast('请先回答所有问题'); o.answers[q.dataset.q] = q.dataset.multi ? v : v.at(-1); } } const cid = S.id, r = await api('/api/answer', o); if (S.id === cid) { S.d.live.asks = S.d.live.asks.filter((x) => x.id !== id); live(); if (!r.ok) toast('请求已失效'); } return; }
   if (d.g) return pageClick(d, b);
 });
@@ -637,9 +644,9 @@ function settings() {
   V.innerHTML = `<div class="page st"><h2>设置</h2><h3>账户</h3><div class="set" id="set-conn">${connHtml()}</div>
   <h3>朗读</h3><div class="set">${[['Zh', '中文', ZH], ['En', '英文', EN]].map(([k, n, l]) => `<div><div class="g">${n}声音</div><button class="btn sm" data-try="${k}">试听</button><select data-say="${k}">${l.map(([v, t, d]) => `<option value="${v}" ${readOpts()[k.toLowerCase()] === v ? 'selected' : ''}>${t}（${d}）</option>`).join('')}</select></div>`).join('')}</div>
   <h3>个性化</h3><div class="set"><div style="display:block"><div class="g">对所有对话的要求</div><textarea class="gl" id="r0" placeholder="用中文回答，先给结论。">${esc(c.rules?.['*'] || '')}</textarea></div></div>
-  <h3>记忆</h3><div class="set">${[['claude', 'Claude', [[0, '默认'], [120000, '120K'], [200000, '200K'], [400000, '400K']]], ['codex', 'GPT', [[0, '默认'], [100000, '100K'], [150000, '150K'], [220000, '220K']]]].filter(([k]) => !isOff(k)).map(([k, n, o]) => `<div>${dot(k)}<div class="g">${n} 自动压缩</div><select data-ac="${k}">${o.map(([v, t]) => `<option value="${v}" ${c.autoCompact[k] === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>`).join('')}<div><div class="g">切换模型时带上<small>越多越完整，用量也越高</small></div><select id="hot">${[[30000, '30K'], [60000, '60K'], [120000, '120K'], [180000, '180K'], [300000, '300K'], [400000, '400K']].map(([v, t]) => `<option value="${v}" ${c.handoffTokens === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div></div>
-  <h3>工具</h3><div class="set">${[['browser', '浏览器', W.can ? '在窗口右侧打开，和你看同一页，会用到你在右侧的登录' : '在后台打开网页，不用你的登录'], ['chrome', '我的 Chrome', '仅 Claude，使用你已登录的网站'], ['desk', '操作电脑', '看屏幕、点击和打字。你在用电脑时会让开']].filter(([k]) => k !== 'chrome' || !isOff('claude')).map(([k, n, d]) => `<div><div class="g">${n}<small>${d}</small></div>${k === 'browser' && W.can ? '<button class="btn sm" id="wwipe">清除登录</button>' : ''}<input type="checkbox" data-tool="${k}" ${c.tools?.[k] ? 'checked' : ''}></div>`).join('')}</div>
-  <h3>通用</h3><div class="set"><div><div class="g">自动标题<small>由 GPT 根据开头生成</small></div><input type="checkbox" id="att" ${c.autoTitle !== false ? 'checked' : ''}></div>${P.map((p) => `<div><div class="g">${LABEL[p]} 权限</div><select data-dp="${p}">${['edit', 'full'].map((v) => `<option value="${v}" ${permOf(p) === v ? 'selected' : ''}>${PERM[v][0]}</option>`).join('')}</select></div>`).join('')}<div><div class="g">外观</div><span class="sg">${[['auto', '跟随系统'], ['light', '浅色'], ['dark', '深色']].map(([v, n]) => `<button data-g="theme" data-v="${v}" class="${th === v ? 'on' : ''}">${n}</button>`).join('')}</span></div><div><div class="g">自动备份<small id="bkn"></small></div><button class="btn sm" id="bkdir">打开文件夹</button></div></div></div>`;
+  <h3>记忆</h3><div class="set">${[['claude', 'Claude', [[0, '默认'], [120000, '120K'], [200000, '200K'], [400000, '400K']]], ['codex', LABEL.codex, [[0, '默认'], [100000, '100K'], [150000, '150K'], [220000, '220K']]]].filter(([k]) => !isOff(k)).map(([k, n, o]) => `<div>${dot(k)}<div class="g">${n} 自动压缩</div><select data-ac="${k}">${o.map(([v, t]) => `<option value="${v}" ${c.autoCompact[k] === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>`).join('')}<div><div class="g">切换模型时带上<small>越多越完整，用量也越高</small></div><select id="hot">${[[30000, '30K'], [60000, '60K'], [120000, '120K'], [180000, '180K'], [300000, '300K'], [400000, '400K']].map(([v, t]) => `<option value="${v}" ${c.handoffTokens === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div></div>
+  <h3>工具</h3><div class="set">${[['browser', '浏览器', W.can ? '在窗口右侧打开，和你看同一页，会用到你在右侧的登录' : '在后台打开网页，不用你的登录'], ['chrome', '我的 Chrome', '仅 Claude，使用你已登录的网站'], ['desk', '操作电脑', '看屏幕、点击和打字。你在用电脑时会让开']].filter(([k]) => k !== 'chrome' || !isOff('claude')).map(([k, n, d]) => `<div><div class="g">${n}<small>${d}</small></div>${k === 'browser' && W.can ? '<button class="btn sm" id="wwipe">清除登录</button>' : ''}<input type="checkbox" data-tool="${k}" ${c.tools?.[k] ? 'checked' : ''}></div>`).join('')}${A.can ? '<div><div class="g">网页端（Gemini / ChatGPT）<small>独立保存登录状态，与右侧 AI 浏览器隔离</small></div><button class="btn sm" id="awipe">清除登录</button></div>' : ''}</div>
+  <h3>通用</h3><div class="set"><div><div class="g">自动标题<small>由 Codex 根据开头生成</small></div><input type="checkbox" id="att" ${c.autoTitle !== false ? 'checked' : ''}></div>${P.map((p) => `<div><div class="g">${LABEL[p]} 权限</div><select data-dp="${p}">${['edit', 'full'].map((v) => `<option value="${v}" ${permOf(p) === v ? 'selected' : ''}>${PERM[v][0]}</option>`).join('')}</select></div>`).join('')}<div><div class="g">外观</div><span class="sg">${[['auto', '跟随系统'], ['light', '浅色'], ['dark', '深色']].map(([v, n]) => `<button data-g="theme" data-v="${v}" class="${th === v ? 'on' : ''}">${n}</button>`).join('')}</span></div><div><div class="g">自动备份<small id="bkn"></small></div><button class="btn sm" id="bkdir">打开文件夹</button></div></div></div>`;
   const y = V._set || 0; V.scrollTop = y; const save = async (o) => { try { S.cfg = await api('/api/config', o); return true; } catch (e) { toast('未能存储：' + e.message); return false; } };
   const deb = (fn) => { let t; return (e) => { clearTimeout(t); t = setTimeout(() => fn(e), 600); }; };
   const rule = (v, quiet) => save({ rules: { '*': v } }).then((ok) => { if (ok && !quiet) toast('已存储'); });
@@ -647,6 +654,7 @@ function settings() {
   V.querySelectorAll('[data-say]').forEach((s) => { s.onchange = () => { localStorage['say' + s.dataset.say] = JSON.stringify(s.value); }; }); V.querySelectorAll('[data-try]').forEach((b) => { b.onclick = safe(() => startRead([{ t: b.dataset.try === 'Zh' ? '你好，茶已经备好了。今天想聊点什么？' : 'Good evening. Tea is ready. What shall we talk about today?', r: null }])); });
   if ($('#bkn')) { const say = (l) => { const n = $('#bkn'); if (n) n.textContent = l.length ? `上次 ${new Date(l.at(-1).at).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}，保留最近 3 份` : '每天一次，保留最近 3 份'; }; api('/api/backup').then(say).catch(() => {}); $('#bkdir').onclick = safe(() => api('/api/backup', { show: true })); }
   if ($('#wwipe')) $('#wwipe').onclick = async (e) => { e.target.disabled = true; const live = W.tabs.some((t) => t.live), t = live ? null : { id: 'wipe' + Date.now() }; if (t) { wsay(`open ${t.id} about:blank`); await new Promise((r) => setTimeout(r, 2500)); } wsay('clear'); await new Promise((r) => setTimeout(r, 800)); if (t) wsay('close ' + t.id); e.target.disabled = false; };
+  if ($('#awipe')) $('#awipe').onclick = () => dialog('<h3>清除网页端登录</h3><p>这会清除内置 Gemini 和 ChatGPT 网页端的登录状态与缓存，不影响右侧 AI 浏览器。</p><div class="row"><button class="btn bad" value="ok">清除</button><button class="btn" value="">取消</button></div>', (v) => { if (v) asay('clear'); });
   $('#r0').oninput = deb((e) => rule(e.target.value, true)); $('#r0').onchange = (e) => rule(e.target.value);
   $('#att').onchange = (e) => save({ autoTitle: e.target.checked });
   V.querySelectorAll('[data-dp]').forEach((s) => { s.onchange = () => save({ defaults: { ...S.cfg.defaults, perms: { ...S.cfg.defaults.perms, [s.dataset.dp]: s.value } } }); });
@@ -942,7 +950,7 @@ function fromApp(o) {
 $('#appview').onclick = (e) => {
   const b = e.target.closest('[data-ab]')?.dataset.ab, x = APPS[A.cur], st = A.st[A.cur] || {}; if (!b) return;
   if (b === 'side') return toggleSide();
-  if (b === 'chat') { if (S.area === 'gemini') S.area = localStorage.area = 'all'; if (!S.d && !S.new) return newChat(); S.page = 'chat'; return draw(); }
+  if (b === 'chat') { if (!S.d && !S.new) return newChat(); S.page = 'chat'; return draw(); }
   if (b === 'out') return A.can && st.live ? asay('out ' + A.cur) : window.open(st.url || x?.url, '_blank', 'noopener');
   if (!A.can || !x) return;
   if (b === 'home') return asay(`home ${x.id} ${x.url}`);
@@ -959,7 +967,7 @@ function draw() {
 }
 async function boot() {
   const b = await api('/api/boot'); Object.assign(S, { convs: b.convs, info: b.info, cfg: b.cfg, scan: b.scan, projects: b.projects }); for (const p of P) if (S.info[p]?.login) loadModels(p);
-  const id = decodeURIComponent(location.hash.slice(1)); if (id && S.convs.some((c) => c.id === id)) await open(id); else if (S.area === 'gemini') { S.new = { project: '随便聊', cwd: null }; setPick(S.cfg.defaults.provider); openApp('gemini'); } else newChat();
+  const id = decodeURIComponent(location.hash.slice(1)); if (id && S.convs.some((c) => c.id === id)) await open(id); else newChat();
 }
 /** 断线重连：补上这段时间的内容，但不把人从正在看的页面拉走。 */
 async function resync() {

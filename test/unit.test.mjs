@@ -166,3 +166,17 @@ test('Windows 系统代理转环境变量：开启才生效、支持分协议、
   assert.deepEqual(parseWinProxy('    ProxyEnable    REG_DWORD    0x1\r\n    ProxyServer    REG_SZ    \r\n    ProxyOverride    REG_SZ    localhost\r\n'), {});
   assert.deepEqual(winProxyEnv({ HTTPS_PROXY: 'http://custom:8080' }), {});
 });
+
+test('Antigravity 的全自动用无沙盒标志，ask_question 转成可点选的选项消息', async () => {
+  const { Agy } = await import('../lib/engines/agy.mjs');
+  const a = new Agy({ bin: 'agy', config: () => ({}) });
+  assert.ok(a.full.args.includes('--dangerously-skip-permissions'));
+  assert.ok(!a.std.args.includes('--dangerously-skip-permissions'));
+  const got = [];
+  a.full.ses.set('s1', { emit: (e) => got.push(e), text: '', part: 0, tools: new Map(), muted: false });
+  a.full.on({ method: 'session/update', params: { sessionId: 's1', update: { sessionUpdate: 'tool_call', toolCallId: 'c1', name: 'ask_question', status: 'in_progress', rawInput: { questions: [{ question: '选哪个？', is_multi_select: false, options: ['甲', '乙'] }] } } } });
+  a.full.on({ method: 'session/update', params: { sessionId: 's1', update: { sessionUpdate: 'tool_call_update', toolCallId: 'c1', name: 'ask_question', status: 'pending', rawInput: { questions: [{ question: '选哪个？', is_multi_select: false, options: ['甲', '乙'] }] } } } });
+  assert.equal(got.length, 1);
+  assert.equal(got[0].row.meta.kind, 'choices');
+  assert.deepEqual(got[0].row.meta.questions[0].options.map((o) => o.label), ['甲', '乙']);
+});
