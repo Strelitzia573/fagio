@@ -232,7 +232,7 @@ test('Antigravity 编排模式：按模型探测思考档位，不向无思考�
   const carbon = list.find((m) => m.id === 'gemini-4-carbon');
   const hydrogen = list.find((m) => m.id === 'gemini-4-hydrogen');
   const claude = list.find((m) => m.id === 'claude-opus-5-5');
-  assert.deepEqual(orch.efforts, []); assert.equal(orch.effort, undefined); assert.equal(orch.main, true); assert.match(orch.note, /编排/);
+  assert.deepEqual(orch.efforts, []); assert.equal(orch.effort, undefined); assert.equal(orch.main, true); assert.equal(orch.note, '编排');
   assert.deepEqual(carbon.efforts, ['low', 'medium', 'high']); assert.equal(carbon.main, true);
   assert.equal(hydrogen.main, false); assert.equal(claude.main, false); assert.equal(claude.effort, 'medium');
 
