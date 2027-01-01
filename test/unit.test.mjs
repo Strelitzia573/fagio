@@ -180,3 +180,20 @@ test('Antigravity 的全自动用无沙盒标志，ask_question 转成可点选�
   assert.equal(got[0].row.meta.kind, 'choices');
   assert.deepEqual(got[0].row.meta.questions[0].options.map((o) => o.label), ['甲', '乙']);
 });
+
+test('外部 AI 调起的 [Subagent] 子代理对话直接隐藏，正常对话不受影响', async () => {
+  const { Importer, isSubagentText } = await import('../lib/importer.mjs'), { openDB } = await import('../lib/db.mjs'), fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path');
+  assert.equal(isSubagentText('[Subagent] 帮我查日志'), true); assert.equal(isSubagentText('  [subagent:codex] 核对一下'), true); assert.equal(isSubagentText('聊聊 [Subagent] 是什么'), false);
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-sub-')), db = openDB(path.join(home, 'hub.db'));
+  const mkAgy = (id, lines) => { const d = path.join(home, '.gemini/antigravity-cli/brain', id, '.system_generated/logs'); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'transcript_full.jsonl'), lines.map((x) => JSON.stringify(x)).join('\n') + '\n'); };
+  try {
+    const many = [{ type: 'USER_INPUT', created_at: '2027-01-01T00:00:00Z', content: '<USER_REQUEST>\n[Subagent] 查十个文件\n</USER_REQUEST>' }];
+    for (let i = 0; i < 6; i++) many.push({ type: 'PLANNER_RESPONSE', created_at: '2027-01-01T00:00:01Z', model: 'gemini-test', content: '步骤 ' + i, tool_calls: [{ name: 'read_file', args: { Path: 'a.txt' } }] });
+    mkAgy('sub-long', many);
+    mkAgy('sub-tagged', [{ type: 'USER_INPUT', created_at: '2027-01-01T00:00:00Z', content: '[Subagent:codex] 审代码' }, { type: 'PLANNER_RESPONSE', created_at: '2027-01-01T00:00:01Z', model: 'gemini-test', content: '没问题' }]);
+    mkAgy('normal-chat', [{ type: 'USER_INPUT', created_at: '2027-01-01T00:00:00Z', content: '<USER_REQUEST>\n帮我解释一下 [Subagent] 标签\n</USER_REQUEST>' }, { type: 'PLANNER_RESPONSE', created_at: '2027-01-01T00:00:01Z', model: 'gemini-test', content: '它是标记' }]);
+    const imp = new Importer(db, home); await imp.scan(() => {}, 'agy');
+    const row = (id) => db.prepare('SELECT hidden FROM conv WHERE id=?').get('agy:' + id)?.hidden;
+    assert.equal(row('sub-long'), 1); assert.equal(row('sub-tagged'), 1); assert.equal(row('normal-chat'), 0);
+  } finally { db.close(); fs.rmSync(home, { recursive: true, force: true }); }
+});
