@@ -197,3 +197,50 @@ test('外部 AI 调起的 [Subagent] 子代理对话直接隐藏，正常对话�
     assert.equal(row('sub-long'), 1); assert.equal(row('sub-tagged'), 1); assert.equal(row('normal-chat'), 0);
   } finally { db.close(); fs.rmSync(home, { recursive: true, force: true }); }
 });
+
+test('Antigravity 编排模式：按模型探测思考档位，不向无思考档位模型发送 thought_level', async () => {
+  const { Agy } = await import('../lib/engines/agy.mjs');
+  const a = new Agy({ bin: 'agy', config: () => ({}) }), c = a.std;
+  const models = [
+    { value: 'gemini-4-neon', name: 'Gemini Neon' },
+    { value: 'gemini-4-carbon', name: 'Gemini Carbon' },
+    { value: 'gemini-helium', name: 'Gemini Helium' },
+    { value: 'gemini-4-hydrogen', name: 'Gemini Hydrogen' },
+    { value: 'gemini-pro-orchestrator-neon', name: 'Orchestrator (Neon)' },
+    { value: 'gemini-pro-orchestrator', name: 'Orchestrator (Carbon)' },
+    { value: 'claude-opus-5-5', name: 'Claude Opus 5.5' },
+  ];
+  const optsFor = (m) => [
+    { id: 'model', currentValue: m, options: models },
+    ...(/orchestrator/.test(m) ? [] : [{ id: 'thought_level', currentValue: /claude/.test(m) ? 'medium' : 'high', options: (/carbon|claude/.test(m) ? ['low', 'medium', 'high'] : ['low', 'medium', 'high', 'xhigh']).map((v) => ({ value: v })) }]),
+    { id: 'mode', currentValue: 'default', options: [{ value: 'default' }, { value: 'accept-edits' }] },
+  ];
+  const calls = []; let cur = 'gemini-4-neon', n = 0;
+  c.up = async () => {}; c.p = {};
+  c.req = async (method, params) => {
+    calls.push([method, params]);
+    if (method === 'session/new') { cur = 'gemini-4-neon'; return { sessionId: 's' + ++n, configOptions: optsFor(cur) }; }
+    if (method === 'session/set_config_option') {
+      if (params.configId === 'model') cur = params.value;
+      if (params.configId === 'thought_level' && /orchestrator/.test(cur)) throw new Error('Thinking level not offered');
+      return { configOptions: optsFor(cur) };
+    }
+    return {};
+  };
+  const list = await a.models(true);
+  const orch = list.find((m) => m.id === 'gemini-pro-orchestrator-neon');
+  const carbon = list.find((m) => m.id === 'gemini-4-carbon');
+  const hydrogen = list.find((m) => m.id === 'gemini-4-hydrogen');
+  const claude = list.find((m) => m.id === 'claude-opus-5-5');
+  assert.deepEqual(orch.efforts, []); assert.equal(orch.effort, undefined); assert.equal(orch.main, true); assert.match(orch.note, /编排/);
+  assert.deepEqual(carbon.efforts, ['low', 'medium', 'high']); assert.equal(carbon.main, true);
+  assert.equal(hydrogen.main, false); assert.equal(claude.main, false); assert.equal(claude.effort, 'medium');
+
+  calls.length = 0;
+  const { native } = await c.open({ cwd: 'C:\\tmp', model: 'gemini-pro-orchestrator-neon', effort: 'high', perm: 'edit', emit: () => {} });
+  assert.ok(!calls.some(([m, p]) => m === 'session/set_config_option' && p.configId === 'thought_level'));
+  // 同一会话切回普通模型时，重新设置思考档位
+  calls.length = 0;
+  await c.open({ native, cwd: 'C:\\tmp', model: 'gemini-4-neon', effort: 'low', perm: 'edit', emit: () => {} });
+  assert.ok(calls.some(([m, p]) => m === 'session/set_config_option' && p.configId === 'thought_level' && p.value === 'low'));
+});
